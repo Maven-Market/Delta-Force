@@ -2,7 +2,7 @@
 # Imports
 # ======================================
 from pyspark.sql import SparkSession
-from pyspark.sql.types import StructType, StructField, StringType, IntegerType, DateType, LongType
+from pyspark.sql.types import StructType, StructField, StringType, IntegerType, DateType
 import sys
 
 # Add src path
@@ -13,7 +13,7 @@ from utils.config_loader import load_config
 # Initialize Spark
 # ======================================
 spark = SparkSession.builder \
-    .appName("MavenMarket_Bronze_Ingestion") \
+    .appName("MavenMarket_Bronze_AutoLoader") \
     .getOrCreate()
 
 # ======================================
@@ -24,22 +24,29 @@ config = load_config(config_path)
 
 catalog = config["catalog"]
 bronze_schema = config["schemas"]["bronze"]
+
 paths = config["paths"]
+checkpoints = config["checkpoints"]
 
 # ======================================
-# Define Schemas (Industry Standard)
+# Create Schema if not exists
+# ======================================
+spark.sql(f"CREATE SCHEMA IF NOT EXISTS {catalog}.{bronze_schema}")
+
+# ======================================
+# Define Schemas
 # ======================================
 schemas = {
     "calendar": StructType([
         StructField("date", DateType(), True)
     ]),
-    
+
     "regions": StructType([
         StructField("region_id", IntegerType(), False),
         StructField("sales_district", StringType(), True),
         StructField("sales_region", StringType(), True)
     ]),
-    
+
     "stores": StructType([
         StructField("store_id", IntegerType(), False),
         StructField("region_id", IntegerType(), True),
@@ -55,14 +62,14 @@ schemas = {
         StructField("total_sqft", IntegerType(), True),
         StructField("grocery_sqft", IntegerType(), True)
     ]),
-    
+
     "returns": StructType([
         StructField("return_date", DateType(), True),
         StructField("product_id", IntegerType(), True),
         StructField("store_id", IntegerType(), True),
         StructField("quantity", IntegerType(), True)
     ]),
-    
+
     "transactions": StructType([
         StructField("transaction_date", DateType(), True),
         StructField("stock_date", DateType(), True),
@@ -74,47 +81,57 @@ schemas = {
 }
 
 # ======================================
-# Create Schema
+# Auto Loader Function
 # ======================================
-spark.sql(f"CREATE SCHEMA IF NOT EXISTS {catalog}.{bronze_schema}")
+def ingest_table_autoloader(table_name):
 
-# ======================================
-# Batch Ingestion Function
-# ======================================
-def ingest_table(table_name, source_path):
-    print(f"Ingesting {table_name}")
-    
-    # Retrieve the predefined schema
+    print(f":rocket: Starting ingestion for: {table_name}")
+
+    # Get config values
+    source_path = paths[table_name]
+    checkpoint_path = checkpoints[table_name]
     schema = schemas.get(table_name)
-    
+
     if schema is None:
         raise ValueError(f"No schema defined for table: {table_name}")
 
+    # Read using Auto Loader
     df = (
-        spark.read
-        .format("csv")
+        spark.readStream
+        .format("cloudFiles")
+        .option("cloudFiles.format", "csv")
         .option("header", "true")
-        .schema(schema)               # Explicit Schema
-        .option("dateFormat", "M/d/yyyy") # Handle CSV date format
+        .option("cloudFiles.inferColumnTypes", "false")
+        .option("cloudFiles.includeExistingFiles", "false")  # IMPORTANT
+        .schema(schema)
         .load(source_path)
     )
 
-    df.write \
-        .format("delta") \
-        .mode("overwrite") \
-        .option("overwriteSchema", "true") \
-        .saveAsTable(f"{catalog}.{bronze_schema}.{table_name}")
+    # Write to Delta table
+    query = (
+        df.writeStream
+        .format("delta")
+        .option("checkpointLocation", checkpoint_path)
+        .option("mergeSchema", "true")
+        .trigger(processingTime="30 seconds")
+        .toTable(f"{catalog}.{bronze_schema}.{table_name}")
+    )
 
-    print(f"Done: {table_name}")
+    return query
 
 # ======================================
 # Run All Tables
 # ======================================
-# Note: Paths should point to the directories containing the CSV files
-ingest_table("transactions", paths["transactions"])
-ingest_table("regions", paths["regions"])
-ingest_table("stores", paths["stores"])
-ingest_table("returns", paths["returns"])
-ingest_table("calendar", paths["calendar"])
+tables = ["transactions", "regions", "stores", "returns", "calendar"]
 
-print("ALL DATA INGESTED INTO BRONZE WITH EXPLICIT SCHEMAS")
+queries = []
+
+for table in tables:
+    q = ingest_table_autoloader(table)
+    queries.append(q)
+
+print(":white_check_mark: All Bronze Auto Loader streams started")
+
+# Keep streams running
+for q in queries:
+    q.awaitTermination()
