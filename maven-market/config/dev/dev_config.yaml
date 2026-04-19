@@ -1,0 +1,61 @@
+environment: "dev"
+
+catalog: "maven_market_catalog"
+
+storage_root: "abfss://maven-data@sgmavenmarketteam1.dfs.core.windows.net/"
+
+schemas:
+  bronze: "bronze"
+  silver: "silver"
+  gold: "gold"
+  audit: "audit"
+
+storage:
+  container: "maven-data"
+  account: "sgmavenmarketteam1"
+
+# ========================
+# DATA PATHS
+# ========================
+paths:
+  base: "abfss://maven-data@sgmavenmarketteam1.dfs.core.windows.net/raw_data/batch_csv/"
+
+  transactions: "abfss://maven-data@sgmavenmarketteam1.dfs.core.windows.net/raw_data/batch_csv/transactions/"
+  regions: "abfss://maven-data@sgmavenmarketteam1.dfs.core.windows.net/raw_data/batch_csv/regions/"
+  stores: "abfss://maven-data@sgmavenmarketteam1.dfs.core.windows.net/raw_data/batch_csv/stores/"
+  returns: "abfss://maven-data@sgmavenmarketteam1.dfs.core.windows.net/raw_data/batch_csv/returns/"
+  calendar: "abfss://maven-data@sgmavenmarketteam1.dfs.core.windows.net/raw_data/batch_csv/calendar/"
+
+  # Kafka output paths
+  inventry_output: "abfss://maven-data@sgmavenmarketteam1.dfs.core.windows.net/raw_data/kafka/inventry/"
+  order_output: "abfss://maven-data@sgmavenmarketteam1.dfs.core.windows.net/raw_data/kafka/orders/"
+
+# ========================
+# CHECKPOINT PATHS
+# ========================
+checkpoints:
+  transactions: "abfss://maven-data@sgmavenmarketteam1.dfs.core.windows.net/checkpoints/transactions/"
+  regions: "abfss://maven-data@sgmavenmarketteam1.dfs.core.windows.net/checkpoints/regions/"
+  stores: "abfss://maven-data@sgmavenmarketteam1.dfs.core.windows.net/checkpoints/stores/"
+  returns: "abfss://maven-data@sgmavenmarketteam1.dfs.core.windows.net/checkpoints/returns/"
+  calendar: "abfss://maven-data@sgmavenmarketteam1.dfs.core.windows.net/checkpoints/calendar/"
+
+# KAFKA CHECKPOINTS
+  inventry_kafka: "abfss://maven-data@sgmavenmarketteam1.dfs.core.windows.net/checkpoints/inventry_kafka/"
+  order_kafka: "abfss://maven-data@sgmavenmarketteam1.dfs.core.windows.net/checkpoints/orders_kafka/"
+
+# ========================
+# KAFKA CONFIG
+# ========================
+kafka:
+  bootstrap_server: "pkc-56d1g.eastus.azure.confluent.cloud:9092"
+  order_topic: "order_topic"
+  inventry_topic: "inventry_topic"
+
+# ========================
+# SECRETS
+# ========================
+secrets:
+  scope: "maven-market-kv-scope"
+  kafka_key_name: "kafka-api-key"
+  kafka_secret_name: "kafka-api-secret"
