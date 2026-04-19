@@ -1,6 +1,6 @@
-# ======================================
+# =====================================
 # Imports
-# ======================================
+# =====================================
 from pyspark.sql import SparkSession
 from pyspark.sql.types import StructType, StructField, StringType, IntegerType, DateType
 import sys
@@ -9,16 +9,16 @@ import sys
 sys.path.append("/Workspace/Maven-market/maven-market/src")
 from utils.config_loader import load_config
 
-# ======================================
+# =====================================
 # Initialize Spark
-# ======================================
+# =====================================
 spark = SparkSession.builder \
     .appName("MavenMarket_Bronze_AutoLoader") \
     .getOrCreate()
 
-# ======================================
+# =====================================
 # Load Config
-# ======================================
+# =====================================
 config_path = "/Workspace/Maven-market/maven-market/config/dev/dev_config.yaml"
 config = load_config(config_path)
 
@@ -28,14 +28,14 @@ bronze_schema = config["schemas"]["bronze"]
 paths = config["paths"]
 checkpoints = config["checkpoints"]
 
-# ======================================
+# =====================================
 # Create Schema if not exists
-# ======================================
+# =====================================
 spark.sql(f"CREATE SCHEMA IF NOT EXISTS {catalog}.{bronze_schema}")
 
-# ======================================
+# =====================================
 # Define Schemas
-# ======================================
+# =====================================
 schemas = {
     "calendar": StructType([
         StructField("date", DateType(), True)

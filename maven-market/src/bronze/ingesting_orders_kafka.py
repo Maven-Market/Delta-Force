@@ -7,9 +7,9 @@ from pyspark.sql.functions import col, from_json
 from pyspark.sql.types import StructType, StructField, StringType, IntegerType
 import sys
 
-# ======================
+# =====================
 # LOAD CONFIG
-# ======================
+# =====================
 
 sys.path.append("/Workspace/Maven-market/maven-market/src")
 from utils.config_loader import load_config
@@ -19,9 +19,9 @@ spark = SparkSession.builder.getOrCreate()
 config_path = "/Workspace/Maven-market/maven-market/config/dev/dev_config.yaml"
 config = load_config(config_path)
 
-# ======================
+# =====================
 # READ CONFIG VALUES
-# ======================
+# =====================
 
 BOOTSTRAP_SERVER = config["kafka"]["bootstrap_server"]
 TOPIC = config["kafka"]["order_topic"]
@@ -29,9 +29,9 @@ TOPIC = config["kafka"]["order_topic"]
 CHECKPOINT_PATH = config["paths"]["order_checkpoint"]
 OUTPUT_PATH = config["paths"]["order_output"]
 
-# ======================
+# =====================
 # READ SECRETS
-# ======================
+# =====================
 
 scope = config["secrets"]["scope"]
 
@@ -40,9 +40,9 @@ API_SECRET = dbutils.secrets.get(scope=scope, key=config["secrets"]["api_secret"
 
 print("Starting Orders Kafka ingestion...")
 
-# ======================
+# =====================
 # READ FROM KAFKA
-# ======================
+# =====================
 
 df_kafka = (
     spark.readStream
@@ -59,9 +59,9 @@ df_kafka = (
     .load()
 )
 
-# ======================
+# =====================
 # PARSE DATA
-# ======================
+# =====================
 
 df_string = df_kafka.selectExpr("CAST(value AS STRING)")
 
