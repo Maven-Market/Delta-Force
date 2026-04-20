@@ -1,27 +1,35 @@
-# Declarative Automation Bundle configuration, more info here: https://docs.databricks.com/en/dev-tools/bundles/settings.html
 bundle:
   name: "maven-market"
 
 include:
   - resources/*.yml
-  - resources/*/*.yml
+
+# These variables can be used in your Jobs and DLT pipelines
+variables:
+  env:
+    description: Environment name
+    default: dev
+  catalog:
+    description: Unity Catalog name
+    default: maven_market_catalog
 
 targets:
-  # The 'dev' target, for development purposes. This target is the default.
   dev:
     mode: development
     default: true
     workspace:
       host: https://adb-7405615509098243.3.azuredatabricks.net
+    variables:
+      env: dev
+      catalog: maven_market_catalog_dev # Keep dev data separate
 
-  # The 'prod' target, used for production deployment.
   prod:
     mode: production
     workspace:
       host: https://adb-7405615509098243.3.azuredatabricks.net
-      # We always use /Users/anupamom322@gmail.com for all resources to make sure we only have a single copy.
       root_path: /Users/anupamom322@gmail.com/.bundle/${bundle.name}/${bundle.target}
     run_as:
-      # This runs as anupamom322@gmail.com in production. We could also use a service principal here,
-      # see https://docs.databricks.com/dev-tools/bundles/permissions.html.
       user_name: anupamom322@gmail.com
+    variables:
+      env: prod
+      catalog: maven_market_catalog # Final production catalog
