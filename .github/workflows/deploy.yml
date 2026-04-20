@@ -1,18 +1,20 @@
 name: "Maven Market Dev Deploy"
 on:
   push:
-    branches: [dev] # Triggers when you push to the dev branch
+    branches: [dev]
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v3
-
+      
       - name: Install Databricks CLI
         run: curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sh
-
+        
       - name: Deploy to Dev
+        # This line tells GitHub to "step into" the maven-market folder first
+        working-directory: ./maven-market 
         run: databricks bundle deploy -t dev
         env:
           DATABRICKS_HOST: https://adb-7405615509098243.3.azuredatabricks.net
