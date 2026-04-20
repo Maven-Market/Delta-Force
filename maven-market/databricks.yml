@@ -1,0 +1,35 @@
+bundle:
+  name: "maven-market"
+
+include:
+  - resources/*.yml
+
+# These variables can be used in your Jobs and DLT pipelines
+variables:
+  env:
+    description: Environment name
+    default: dev
+  catalog:
+    description: Unity Catalog name
+    default: maven_market_catalog
+
+targets:
+  dev:
+    mode: development
+    default: true
+    workspace:
+      host: https://adb-7405615509098243.3.azuredatabricks.net
+    variables:
+      env: dev
+      catalog: maven_market_catalog_dev # Keep dev data separate
+
+  prod:
+    mode: production
+    workspace:
+      host: https://adb-7405615509098243.3.azuredatabricks.net
+      root_path: /Users/anupamom322@gmail.com/.bundle/${bundle.name}/${bundle.target}
+    run_as:
+      user_name: anupamom322@gmail.com
+    variables:
+      env: prod
+      catalog: maven_market_catalog # Final production catalog

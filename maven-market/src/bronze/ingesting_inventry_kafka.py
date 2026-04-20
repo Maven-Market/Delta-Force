@@ -1,0 +1,120 @@
+from pyspark.sql import SparkSession
+from pyspark.sql.functions import col, from_json
+from pyspark.sql.types import StructType, StructField, StringType, IntegerType
+import sys
+
+# Load config and logger
+sys.path.append("/Workspace/Maven-market/maven-market/src")
+from utils.config_loader import load_config
+from utils.logger import DatabricksLogger
+
+# ======================
+# INITIALIZE SPARK & LOGGER
+# ======================
+spark = SparkSession.builder.getOrCreate()
+
+# Initialize Logger
+logger = DatabricksLogger(
+    app_name="Bronze_Inventory_Kafka",
+    audit_table="maven_market_catalog.audit.audit_logs"
+)
+
+config_path = "/Workspace/Maven-market/maven-market/config/dev/dev_config.yaml"
+config = load_config(config_path)
+
+# ======================
+# READ CONFIG (Aligned with YAML keys)
+# ======================
+BOOTSTRAP_SERVER = config["kafka"]["bootstrap_server"]
+TOPIC            = config["kafka"]["inventry_topic"]
+CHECKPOINT_PATH  = config["checkpoints"]["inventry_kafka"]
+OUTPUT_PATH      = config["paths"]["inventry_output"]
+
+# Catalog details for writing to Table
+CATALOG = config["catalog"]
+BRONZE_SCHEMA = config["schemas"]["bronze"]
+
+# ======================
+# READ SECRETS (Using YAML key names)
+# ======================
+scope = config["secrets"]["scope"]
+key_name = config["secrets"]["kafka_key_name"]
+secret_name = config["secrets"]["kafka_secret_name"]
+
+API_KEY = dbutils.secrets.get(scope=scope, key=key_name)
+API_SECRET = dbutils.secrets.get(scope=scope, key=secret_name)
+
+def start_ingestion():
+    step_name = "Inventory_Kafka_Ingestion"
+    
+    try:
+        # 1. Log the attempt to start
+        logger.log_to_delta(step_name, "STREAM_STARTING")
+        print(f"Starting Inventory Kafka ingestion for topic: {TOPIC}...")
+
+        # ======================
+        # READ KAFKA
+        # ======================
+        df_kafka = (
+            spark.readStream
+            .format("kafka")
+            .option("kafka.bootstrap.servers", BOOTSTRAP_SERVER)
+            .option("subscribe", TOPIC)
+            .option("kafka.security.protocol", "SASL_SSL")
+            .option("kafka.sasl.mechanism", "PLAIN")
+            .option(
+                "kafka.sasl.jaas.config",
+                f'kafkashaded.org.apache.kafka.common.security.plain.PlainLoginModule required username="{API_KEY}" password="{API_SECRET}";'
+            )
+            .option("startingOffsets", "earliest")
+            .load()
+        )
+
+        # ======================
+        # PARSE DATA
+        # ======================
+        df_string = df_kafka.selectExpr("CAST(value AS STRING)")
+
+        schema = StructType([
+            StructField("event_id", IntegerType()),
+            StructField("event_time", StringType()),
+            StructField("product_id", IntegerType()),
+            StructField("store_id", IntegerType()),
+            StructField("stock_level", IntegerType()),
+            StructField("event_type", StringType())
+        ])
+
+        df_parsed = (
+            df_string
+            .select(from_json(col("value"), schema).alias("data"))
+            .select("data.*")
+        )
+
+        # ======================
+        # WRITE TO TABLE (Unity Catalog)
+        # ======================
+        # We use toTable so it shows up in your 'bronze' schema UI
+        query = (
+            df_parsed.writeStream
+            .format("delta")
+            .outputMode("append")
+            .option("checkpointLocation", CHECKPOINT_PATH)
+            .trigger(processingTime="5 seconds")
+            .toTable(f"{CATALOG}.{BRONZE_SCHEMA}.inventry_kafka")
+        )
+
+        # 2. Log that the stream is now active
+        logger.log_to_delta(step_name, "STREAM_RUNNING")
+        print(f"Stream is running. Writing to {CATALOG}.{BRONZE_SCHEMA}.inventry_kafka")
+        
+        # Keep the stream running
+        query.awaitTermination()
+
+    except Exception as e:
+        # 3. Log the failure if the stream crashes or fails to start
+        logger.log_to_delta(step_name, "STREAM_FAILED", error_message=str(e))
+        print(f"Error in Inventory Kafka Stream: {str(e)}")
+        raise e
+
+if __name__ == "__main__":
+    start_ingestion()

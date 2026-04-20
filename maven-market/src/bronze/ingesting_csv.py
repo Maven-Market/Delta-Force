@@ -4,17 +4,26 @@
 from pyspark.sql import SparkSession
 from pyspark.sql.types import StructType, StructField, StringType, IntegerType, DateType
 import sys
+import os
 
-# Add src path
+# Add src path - keeping your existing logic but making it robust
 sys.path.append("/Workspace/Maven-market/maven-market/src")
+
 from utils.config_loader import load_config
+from utils.logger import DatabricksLogger  # Imported your new logger
 
 # =====================================
-# Initialize Spark
+# Initialize Spark & Logger
 # =====================================
 spark = SparkSession.builder \
     .appName("MavenMarket_Bronze_AutoLoader") \
     .getOrCreate()
+
+# Initialize Logger with your specific catalog and schema
+logger = DatabricksLogger(
+    app_name="Bronze_AutoLoader_Service",
+    audit_table="maven_market_catalog.audit.audit_logs"
+)
 
 # =====================================
 # Load Config
@@ -24,7 +33,6 @@ config = load_config(config_path)
 
 catalog = config["catalog"]
 bronze_schema = config["schemas"]["bronze"]
-
 paths = config["paths"]
 checkpoints = config["checkpoints"]
 
@@ -34,19 +42,15 @@ checkpoints = config["checkpoints"]
 spark.sql(f"CREATE SCHEMA IF NOT EXISTS {catalog}.{bronze_schema}")
 
 # =====================================
-# Define Schemas
+# Define Schemas (Keeping your existing schemas)
 # =====================================
 schemas = {
-    "calendar": StructType([
-        StructField("date", DateType(), True)
-    ]),
-
+    "calendar": StructType([StructField("date", DateType(), True)]),
     "regions": StructType([
         StructField("region_id", IntegerType(), False),
         StructField("sales_district", StringType(), True),
         StructField("sales_region", StringType(), True)
     ]),
-
     "stores": StructType([
         StructField("store_id", IntegerType(), False),
         StructField("region_id", IntegerType(), True),
@@ -62,14 +66,12 @@ schemas = {
         StructField("total_sqft", IntegerType(), True),
         StructField("grocery_sqft", IntegerType(), True)
     ]),
-
     "returns": StructType([
         StructField("return_date", DateType(), True),
         StructField("product_id", IntegerType(), True),
         StructField("store_id", IntegerType(), True),
         StructField("quantity", IntegerType(), True)
     ]),
-
     "transactions": StructType([
         StructField("transaction_date", DateType(), True),
         StructField("stock_date", DateType(), True),
@@ -84,54 +86,71 @@ schemas = {
 # Auto Loader Function
 # ======================================
 def ingest_table_autoloader(table_name):
+    step_name = f"Ingest_{table_name}"
+    
+    try:
+        print(f"Starting ingestion for: {table_name}")
+        
+        # Log Start of Stream
+        logger.log_to_delta(step_name, "STREAM_STARTING")
 
-    print(f":rocket: Starting ingestion for: {table_name}")
+        # Get config values
+        source_path = paths[table_name]
+        checkpoint_path = checkpoints[table_name]
+        schema = schemas.get(table_name)
 
-    # Get config values
-    source_path = paths[table_name]
-    checkpoint_path = checkpoints[table_name]
-    schema = schemas.get(table_name)
+        if schema is None:
+            raise ValueError(f"No schema defined for table: {table_name}")
 
-    if schema is None:
-        raise ValueError(f"No schema defined for table: {table_name}")
+        # Read using Auto Loader
+        df = (
+            spark.readStream
+            .format("cloudFiles")
+            .option("cloudFiles.format", "csv")
+            .option("header", "true")
+            .option("cloudFiles.inferColumnTypes", "false")
+            .option("cloudFiles.includeExistingFiles", "true") # Changed to true for initial load testing
+            .schema(schema)
+            .load(source_path)
+        )
 
-    # Read using Auto Loader
-    df = (
-        spark.readStream
-        .format("cloudFiles")
-        .option("cloudFiles.format", "csv")
-        .option("header", "true")
-        .option("cloudFiles.inferColumnTypes", "false")
-        .option("cloudFiles.includeExistingFiles", "false")  # IMPORTANT
-        .schema(schema)
-        .load(source_path)
-    )
+        # Write to Delta table
+        query = (
+            df.writeStream
+            .format("delta")
+            .option("checkpointLocation", checkpoint_path)
+            .option("mergeSchema", "true")
+            .trigger(processingTime="30 seconds")
+            .toTable(f"{catalog}.{bronze_schema}.{table_name}")
+        )
+        
+        # Log initialization success
+        logger.log_to_delta(step_name, "STREAM_RUNNING")
+        return query
 
-    # Write to Delta table
-    query = (
-        df.writeStream
-        .format("delta")
-        .option("checkpointLocation", checkpoint_path)
-        .option("mergeSchema", "true")
-        .trigger(processingTime="30 seconds")
-        .toTable(f"{catalog}.{bronze_schema}.{table_name}")
-    )
-
-    return query
+    except Exception as e:
+        # Log initialization failure
+        logger.log_to_delta(step_name, "STREAM_FAILED_TO_START", error_message=str(e))
+        print(f"Failed to start stream for {table_name}: {str(e)}")
+        return None
 
 # ======================================
 # Run All Tables
 # ======================================
 tables = ["transactions", "regions", "stores", "returns", "calendar"]
-
 queries = []
 
 for table in tables:
     q = ingest_table_autoloader(table)
-    queries.append(q)
+    if q is not None:
+        queries.append(q)
 
-print(":white_check_mark: All Bronze Auto Loader streams started")
+print("All Bronze Auto Loader streams initialized. Monitoring...")
 
-# Keep streams running
-for q in queries:
-    q.awaitTermination()
+# Keep streams running and handle termination errors
+try:
+    for q in queries:
+        q.awaitTermination()
+except Exception as e:
+    logger.log_to_delta("Global_Stream_Monitor", "CRITICAL_FAILURE", error_message=str(e))
+    raise e
