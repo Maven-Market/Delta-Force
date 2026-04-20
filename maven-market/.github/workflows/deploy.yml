@@ -1,0 +1,19 @@
+name: "Maven Market Dev Deploy"
+on:
+  push:
+    branches: [dev] # Triggers when you push to the dev branch
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Install Databricks CLI
+        run: curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sh
+
+      - name: Deploy to Dev
+        run: databricks bundle deploy -t dev
+        env:
+          DATABRICKS_HOST: https://adb-7405615509098243.3.azuredatabricks.net
+          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}

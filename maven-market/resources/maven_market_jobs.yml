@@ -1,20 +1,16 @@
 resources:
   jobs:
-    maven_market_ingestion_job:
-      name: "[${bundle.target}] Maven Market Ingestion"
+    maven_market_main_job:
+      name: "[${bundle.target}] Maven Market Pipeline"
       tasks:
-        - task_key: csv_ingestion
+        - task_key: Ingestion
           spark_python_task:
             python_file: ../src/bronze/ingesting_csv.py
           job_cluster_key: default_cluster
-      
       job_clusters:
         - job_cluster_key: default_cluster
           new_cluster:
             spark_version: 13.3.x-scala2.12
-            node_type_id: Standard_D3_v2
+            [cite_start]node_type_id: Standard_D3_v2 # Cost Governance [cite: 55]
             num_workers: 1
-            # Cost Governance: Auto-termination [cite: 54]
-            autotermination_minutes: 30
-            custom_tags:
-              [cite_start]project: maven_market # Tracking for billing [cite: 55]
+            [cite_start]autotermination_minutes: 30 # Auto-stop to save money [cite: 54]
