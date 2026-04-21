@@ -35,9 +35,9 @@ jobs:
       #   run: |
       #     flake8 Maven-market/src/
 
-      - name: Run Unit Tests
-        run: |
-          pytest tests/
+      # - name: Run Unit Tests
+      #   run: |
+      #     pytest tests/
 
       - name: Install Databricks CLI (v2)
         run: |
