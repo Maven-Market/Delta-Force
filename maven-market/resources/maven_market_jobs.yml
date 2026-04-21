@@ -5,13 +5,13 @@ resources:
       tasks:
         - task_key: Ingestion
           spark_python_task:
-            python_file: ./src/bronze/ingesting_csv.py
+            python_file: src/bronze/ingesting_csv.py
           job_cluster_key: default_cluster
+
       job_clusters:
         - job_cluster_key: default_cluster
           new_cluster:
             spark_version: 13.3.x-scala2.12
-            node_type_id: Standard_D3_v2 # Cost Governance
+            node_type_id: Standard_D3_v2
             num_workers: 1
-            autotermination_minutes: 30 # Auto-stop to save money
-
+            autotermination_minutes: 30
