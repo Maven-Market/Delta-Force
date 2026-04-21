@@ -15,7 +15,6 @@ def pip_install(package):
     try:
         subprocess.check_call(cmd, stderr=subprocess.DEVNULL)
     except subprocess.CalledProcessError:
-        # Debian/Ubuntu managed environment — add override flag
         subprocess.check_call(cmd + ["--break-system-packages"])
 
 for pkg in ["pytest", "pytest-cov", "pyyaml"]:
@@ -26,16 +25,7 @@ for pkg in ["pytest", "pytest-cov", "pyyaml"]:
         print(f"  Installing {pkg}...")
         pip_install(pkg)
 
-# pyspark may already be present on Databricks clusters
-try:
-    import pyspark
-except ImportError:
-    print("  Installing pyspark...")
-    pip_install("pyspark")
-
 # ── Step 1: Copy project files to /tmp ────────────────────────
-# Workspace filesystem blocks __pycache__ creation, so pytest
-# cannot run directly from /Workspace paths.
 SRC_TESTS  = "/Workspace/Maven-market/maven-market/tests"
 SRC_CODE   = "/Workspace/Maven-market/maven-market/src"
 SRC_CONFIG = "/Workspace/Maven-market/maven-market/config"
@@ -53,7 +43,6 @@ shutil.copytree(SRC_CODE, DST_CODE)
 shutil.copytree(SRC_CONFIG, DST_CONFIG)
 
 # ── Step 2: Create __init__.py & recreate workspace files ─────
-# Some workspace files don't survive the copy to local filesystem.
 for d in ["src", "src/utils", "src/bronze", "src/silver", "src/gold"]:
     init_path = os.path.join(DST_ROOT, d, "__init__.py")
     if not os.path.exists(init_path):
@@ -116,11 +105,28 @@ for name in list(sys.modules.keys()):
     if name.startswith("utils"):
         del sys.modules[name]
 
-from pyspark.sql import SparkSession
+# Cloud terminal cannot use PySpark directly (no JVM gateway).
+# Use Databricks Connect which talks to the cluster via Spark Connect.
+spark = None
+try:
+    from databricks.connect import DatabricksSession
+    spark = DatabricksSession.builder.getOrCreate()
+    print("  Spark session created via Databricks Connect")
+except Exception:
+    pass
 
-spark = SparkSession.getActiveSession()
 if spark is None:
+    try:
+        from pyspark.sql import SparkSession
+        spark = SparkSession.builder.remote("sc://localhost:15001").getOrCreate()
+        print("  Spark session created via Spark Connect (localhost)")
+    except Exception:
+        pass
+
+if spark is None:
+    from pyspark.sql import SparkSession
     spark = SparkSession.builder.getOrCreate()
+    print("  Spark session created via local PySpark")
 
 # ── Step 5: Run pytest ────────────────────────────────────────
 import pytest
