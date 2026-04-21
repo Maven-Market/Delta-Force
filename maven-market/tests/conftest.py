@@ -1,14 +1,10 @@
-# ============================================================
-# conftest.py — Shared Pytest Fixtures for Maven Market Tests
-# ============================================================
 import pytest, sys
-from pyspark.sql import SparkSession
-
 sys.path.insert(0, "/Workspace/Maven-market/maven-market/src")
 
 @pytest.fixture(scope="session")
 def spark():
-    return SparkSession.builder.getOrCreate()
+    from pyspark.sql import SparkSession
+    return SparkSession.getActiveSession() or SparkSession.builder.getOrCreate()
 
 @pytest.fixture(scope="session")
 def catalog():
