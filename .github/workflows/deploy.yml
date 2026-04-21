@@ -1,21 +1,62 @@
-name: "Maven Market Dev Deploy"
+name: Maven Market CI/CD
+
 on:
   push:
-    branches: [dev]
+    branches:
+      - main
+      - dev
+  pull_request:
+    branches:
+      - main
+
+env:
+  DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+  DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v3
-      
-      - name: Install Databricks CLI
-        run: curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sh
-        
-      - name: Deploy to Dev
-        # This line tells GitHub to "step into" the maven-market folder first
-        working-directory: ./maven-market 
-        run: databricks bundle deploy -t dev
-        env:
-          DATABRICKS_HOST: https://adb-7405615509098243.3.azuredatabricks.net
-          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+      - name: Checkout Repo
+        uses: actions/checkout@v3
+
+      - name: Setup Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: "3.10"
+
+      - name: Install Dependencies
+        run: |
+          pip install databricks-cli
+          pip install pytest flake8
+
+      - name: Lint Code
+        run: |
+          flake8 src/
+
+      - name: Run Unit Tests
+        run: |
+          pytest tests/
+
+      - name: Install Databricks CLI (v2)
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sh
+
+      - name: Validate Bundle
+        run: |
+          databricks bundle validate
+
+      - name: Deploy to Dev (on dev branch)
+        if: github.ref == 'refs/heads/dev'
+        run: |
+          databricks bundle deploy -t dev
+
+      - name: Deploy to Prod (on main branch)
+        if: github.ref == 'refs/heads/main'
+        run: |
+          databricks bundle deploy -t prod
+
+      - name: Run Job After Deployment
+        run: |
+          databricks bundle run maven_market_main_job -t dev
