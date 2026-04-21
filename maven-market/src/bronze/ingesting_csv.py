@@ -8,7 +8,14 @@ import os
 
 # Add src path - dynamically resolved from this file's location
 # src/bronze/ingesting_csv.py -> go up 2 levels to reach src/
-_src_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# __file__ is not defined when executed via spark_python_task (exec/compile),
+# so fall back to sys.argv[0] which holds the script path in that context.
+try:
+    _this_file = os.path.abspath(__file__)
+except NameError:
+    _this_file = os.path.abspath(sys.argv[0])
+
+_src_dir = os.path.dirname(os.path.dirname(_this_file))
 sys.path.append(_src_dir)
 
 # Bundle root is one level above src/
