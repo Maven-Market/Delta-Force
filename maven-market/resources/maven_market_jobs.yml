@@ -12,7 +12,7 @@ resources:
       job_clusters:
         - job_cluster_key: job_compute_cluster
           new_cluster:
-            spark_version: 13.3.x-scala2.12
+            spark_version: 17.3.x-scala2.13
 
             node_type_id: Standard_D2ds_v6
 
