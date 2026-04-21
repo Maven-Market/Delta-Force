@@ -1,0 +1,15 @@
+resources:
+  pipelines:
+    silver_pipeline:
+      name: "[${bundle.target}] Maven Market Silver"
+      libraries:
+        - notebook:
+            path: ../src/silver/Silver_transformations.py
+      target: ${bundle.target}_silver
+      
+    gold_pipeline:
+      name: "[${bundle.target}] Maven Market Gold"
+      libraries:
+        - notebook:
+            path: ../src/gold/my_transformation.py
+      target: ${bundle.target}_gold

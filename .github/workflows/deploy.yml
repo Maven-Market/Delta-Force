@@ -1,74 +1,22 @@
-name: Maven Market CI/CD
+name: "Deploy to Prod"
 
 on:
   push:
     branches:
       - main
-      - dev
-  pull_request:
-    branches:
-      - main
-
-env:
-  DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
-  DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
 
 jobs:
   deploy:
+    name: "Bundle Deploy"
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout Repo
-        uses: actions/checkout@v3
+      - uses: actions/checkout@v3
 
-      - name: Setup Python
-        uses: actions/setup-python@v4
-        with:
-          python-version: "3.10"
+      - name: Setup Databricks CLI
+        uses: databricks/setup-cli@main
 
-      - name: Cache pip
-        uses: actions/cache@v3
-        with:
-          path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}
-
-      - name: Install Dependencies
-        run: |
-          pip install pytest flake8
-
-      # Optional (enable later once path is confirmed)
-      # - name: Lint Code
-      #   run: flake8 maven-market/src/
-
-      # - name: Run Unit Tests
-      #   run: pytest maven-market/tests/
-
-      - name: Install Databricks CLI (v2)
-        run: |
-          curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sh
-
-      # ✅ Always run bundle commands inside correct folder
-      - name: Validate Bundle
-        working-directory: maven-market
-        run: databricks bundle validate
-
-      - name: Deploy to Dev
-        if: github.ref == 'refs/heads/dev'
-        working-directory: maven-market
-        run: databricks bundle deploy -t dev
-
-      - name: Deploy to Prod
-        if: github.ref == 'refs/heads/main'
-        working-directory: maven-market
+      - name: Deploy Bundle to Prod
         run: databricks bundle deploy -t prod
-
-      # ✅ Environment-specific job trigger
-      - name: Run Job (Dev)
-        if: github.ref == 'refs/heads/dev'
-        working-directory: maven-market
-        run: databricks bundle run maven_market_main_job -t dev
-
-      - name: Run Job (Prod)
-        if: github.ref == 'refs/heads/main'
-        working-directory: maven-market
-        run: databricks bundle run maven_market_main_job -t prod
+        env:
+          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
