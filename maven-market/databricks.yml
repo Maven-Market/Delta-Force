@@ -4,7 +4,7 @@ bundle:
 include:
   - resources/*.yml
 
-# These variables can be used in your Jobs and DLT pipelines
+# These variables can be used in your Jobs and Spark Declarative Pipelines
 variables:
   env:
     description: Environment name

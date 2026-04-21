@@ -5,7 +5,7 @@ resources:
       tasks:
         - task_key: Ingestion
           spark_python_task:
-            python_file: src/bronze/ingesting_csv.py
+            python_file: ../src/bronze/ingesting_csv.py
           job_cluster_key: default_cluster
 
       job_clusters:
