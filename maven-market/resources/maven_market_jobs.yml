@@ -6,7 +6,7 @@ resources:
       tasks:
         - task_key: Ingestion
           spark_python_task:
-            python_file: src/bronze/ingesting_csv.py
+            python_file: ../src/bronze/ingesting_csv.py
           job_cluster_key: job_compute_cluster
 
       job_clusters:
@@ -17,7 +17,6 @@ resources:
             node_type_id: Standard_DS2_v2
 
             num_workers: 1
-            autotermination_minutes: 30
 
             data_security_mode: SINGLE_USER
 
