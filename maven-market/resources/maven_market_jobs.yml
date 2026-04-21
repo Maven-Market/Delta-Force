@@ -11,6 +11,6 @@ resources:
         - job_cluster_key: default_cluster
           new_cluster:
             spark_version: 13.3.x-scala2.12
-            [cite_start]node_type_id: Standard_D3_v2 # Cost Governance [cite: 55]
+            node_type_id: Standard_D3_v2 # Cost Governance
             num_workers: 1
-            [cite_start]autotermination_minutes: 30 # Auto-stop to save money [cite: 54]
+            autotermination_minutes: 30 # Auto-stop to save money
