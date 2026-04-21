@@ -6,8 +6,13 @@ from pyspark.sql.types import StructType, StructField, StringType, IntegerType, 
 import sys
 import os
 
-# Add src path - keeping your existing logic but making it robust
-sys.path.append("/Workspace/Maven-market/maven-market/src")
+# Add src path - dynamically resolved from this file's location
+# src/bronze/ingesting_csv.py -> go up 2 levels to reach src/
+_src_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.append(_src_dir)
+
+# Bundle root is one level above src/
+_bundle_root = os.path.dirname(_src_dir)
 
 from utils.config_loader import load_config
 from utils.logger import DatabricksLogger  # Imported your new logger
@@ -28,7 +33,7 @@ logger = DatabricksLogger(
 # =====================================
 # Load Config
 # =====================================
-config_path = "/Workspace/Maven-market/maven-market/config/dev/dev_config.yaml"
+config_path = os.path.join(_bundle_root, "config", "dev", "dev_config.yaml")
 config = load_config(config_path)
 
 catalog = config["catalog"]
