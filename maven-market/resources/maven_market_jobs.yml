@@ -47,7 +47,7 @@ resources:
           description: "AutoLoader: transactions, stores, regions, calendar, returns"
           job_cluster_key: bronze_cluster
           spark_python_task:
-            python_file: src/bronze/ingesting_csv.py
+            python_file: ../src/bronze/ingesting_csv.py
             source: WORKSPACE
           timeout_seconds: 600
           retry_on_timeout: true
@@ -56,7 +56,7 @@ resources:
           description: "MongoDB: products + customers"
           job_cluster_key: bronze_cluster
           spark_python_task:
-            python_file: src/bronze/mongo_ingestion.py
+            python_file: ../src/bronze/mongo_ingestion.py
             source: WORKSPACE
           timeout_seconds: 600
           retry_on_timeout: true
@@ -65,7 +65,7 @@ resources:
           description: "Kafka: inventory stream"
           job_cluster_key: bronze_cluster
           spark_python_task:
-            python_file: src/bronze/ingesting_inventry_kafka.py
+            python_file: ../src/bronze/ingesting_inventry_kafka.py
             source: WORKSPACE
           timeout_seconds: 600
           retry_on_timeout: true
@@ -74,7 +74,7 @@ resources:
           description: "Kafka: orders stream"
           job_cluster_key: bronze_cluster
           spark_python_task:
-            python_file: src/bronze/ingesting_orders_kafka.py
+            python_file: ../src/bronze/ingesting_orders_kafka.py
             source: WORKSPACE
           timeout_seconds: 600
           retry_on_timeout: true
