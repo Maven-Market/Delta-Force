@@ -4,22 +4,16 @@ bundle:
 include:
   - resources/*.yml
 
-# These variables can be used in your Jobs and Spark Declarative Pipelines
 variables:
   env:
-    description: Environment name
+    description: Environment name (dev or prod)
     default: dev
   catalog:
     description: Unity Catalog name
     default: maven_market_catalog
-  bronze_schema:
-    description: "Bronze layer schema"
-    default: bronze
   silver_schema:
-    description: "Silver layer schema"
     default: silver
   gold_schema:
-    description: "Gold layer schema"
     default: gold
 
 targets:
@@ -30,21 +24,16 @@ targets:
       host: https://adb-7405615509098243.3.azuredatabricks.net
     variables:
       env: dev
-      catalog: maven_market_catalog # Use existing catalog (bronze data lives here)
-      bronze_schema: bronze
-      silver_schema: silver
-      gold_schema: gold
+      silver_schema: dev_silver
+      gold_schema: dev_gold
 
   prod:
     mode: production
     workspace:
       host: https://adb-7405615509098243.3.azuredatabricks.net
-      root_path: /Users/anupamom322@gmail.com/.bundle/${bundle.name}/${bundle.target}
     run_as:
       user_name: anupamom322@gmail.com
     variables:
       env: prod
-      catalog: maven_market_catalog
-      bronze_schema: bronze
       silver_schema: silver
       gold_schema: gold

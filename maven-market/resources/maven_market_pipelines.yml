@@ -7,15 +7,10 @@ resources:
       libraries:
         - file:
             path: ../src/silver/Silver_transformations.py
-      development: true
+      serverless: true
       channel: PREVIEW
-      photon: true
-      clusters:
-        - label: default
-          autoscale:
-            min_workers: 1
-            max_workers: 4
       continuous: false
+      development: true
 
     gold_pipeline:
       name: "[${bundle.target}] Maven Market Gold"
@@ -24,12 +19,7 @@ resources:
       libraries:
         - file:
             path: ../src/gold/Gold_implementation.py
-      development: true
+      serverless: true
       channel: PREVIEW
-      photon: true
-      clusters:
-        - label: default
-          autoscale:
-            min_workers: 1
-            max_workers: 4
       continuous: false
+      development: true
