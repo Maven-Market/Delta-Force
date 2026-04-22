@@ -30,7 +30,7 @@ targets:
       host: https://adb-7405615509098243.3.azuredatabricks.net
     variables:
       env: dev
-      catalog: maven_market_catalog_dev # Keep dev data separate
+      catalog: maven_market_catalog # Use existing catalog (bronze data lives here)
       bronze_schema: bronze
       silver_schema: silver
       gold_schema: gold
@@ -44,7 +44,7 @@ targets:
       user_name: anupamom322@gmail.com
     variables:
       env: prod
-      catalog: maven_market_catalog # Final production catalog
+      catalog: maven_market_catalog
       bronze_schema: bronze
       silver_schema: silver
       gold_schema: gold

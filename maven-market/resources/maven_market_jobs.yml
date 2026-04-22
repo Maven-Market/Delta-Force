@@ -3,68 +3,22 @@ resources:
     maven_market_pipeline_job:
       name: "[${bundle.target}] Maven Market - End-to-End Pipeline"
       description: |
-        Orchestrates the full Maven Market medallion architecture:
-        Bronze (CSV + MongoDB ingestion) → Silver DLT → Gold DLT → Audit → Governance.
-        DAG ensures correct execution order with task dependencies.
+        Orchestrates the Maven Market medallion architecture:
+        Silver DLT → Gold DLT → Gold Audit Sync → Governance.
+        Bronze data already exists in maven_market_catalog.bronze.*
       tags:
         project: maven-market
         environment: ${var.env}
-      schedule:
-        quartz_cron_expression: "0 0 6 * * ?"
-        timezone_id: "UTC"
-        pause_status: PAUSED
       email_notifications:
         on_failure:
           - ${workspace.current_user.userName}
 
       tasks:
-        # ── Bronze: CSV Ingestion (Auto Loader) ─────────────────
-        - task_key: csv_ingestion
-          spark_python_task:
-            python_file: ../src/bronze/ingesting_csv.py
-            parameters:
-              - "${workspace.root_path}/config/dev/dev_config.yaml"
-          new_cluster:
-            spark_version: "15.4.x-scala2.12"
-            node_type_id: "Standard_D4ds_v5"
-            num_workers: 2
-            data_security_mode: SINGLE_USER
-
-        # ── Bronze: MongoDB Ingestion ───────────────────────────
-        - task_key: mongo_ingestion
-          spark_python_task:
-            python_file: ../src/bronze/mongo_ingestion.py
-          new_cluster:
-            spark_version: "15.4.x-scala2.12"
-            node_type_id: "Standard_D4ds_v5"
-            num_workers: 1
-            data_security_mode: SINGLE_USER
-
-        # ── Silver: DLT Pipeline (depends on both bronze tasks) ─
+        # ── Silver: DLT Pipeline ────────────────────────────────
         - task_key: silver_transformations
-          depends_on:
-            - task_key: csv_ingestion
-            - task_key: mongo_ingestion
           pipeline_task:
             pipeline_id: ${resources.pipelines.silver_pipeline.id}
             full_refresh: false
-
-        # ── Silver: Audit Sync (depends on silver pipeline) ─────
-        - task_key: silver_audit_sync
-          depends_on:
-            - task_key: silver_transformations
-          spark_python_task:
-            python_file: ../src/utils/silver_audit_sync.py
-          new_cluster:
-            spark_version: "15.4.x-scala2.12"
-            node_type_id: "Standard_D4ds_v5"
-            spark_conf:
-              spark.databricks.cluster.profile: singleNode
-              spark.master: "local[*]"
-            custom_tags:
-              ResourceClass: SingleNode
-            num_workers: 0
-            data_security_mode: SINGLE_USER
 
         # ── Gold: DLT Pipeline (depends on silver) ──────────────
         - task_key: gold_dimensions
@@ -91,11 +45,10 @@ resources:
             num_workers: 0
             data_security_mode: SINGLE_USER
 
-        # ── Governance: Setup (depends on gold + audits) ─────────
+        # ── Governance: Setup (depends on audit) ─────────────────
         - task_key: governance_setup
           depends_on:
             - task_key: gold_audit_sync
-            - task_key: silver_audit_sync
           notebook_task:
             notebook_path: ../src/Governance/Governance_setup.ipynb
           new_cluster:
