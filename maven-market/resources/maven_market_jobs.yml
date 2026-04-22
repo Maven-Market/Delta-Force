@@ -2,22 +2,66 @@ resources:
   jobs:
     maven_market_pipeline_job:
       name: "[${bundle.target}] Maven Market - End-to-End Pipeline"
+      description: |
+        Production-grade Maven Market medallion pipeline.
+        DAG: Silver DLT -> Gold DLT -> Data Quality Validation.
+        All tasks run on serverless. Retry policies and health rules enabled.
       tags:
         project: maven-market
         environment: ${var.env}
+        tier: production
+
+      email_notifications:
+        on_start:
+          - ${workspace.current_user.userName}
+        on_success:
+          - ${workspace.current_user.userName}
+        on_failure:
+          - ${workspace.current_user.userName}
+        no_alert_for_skipped_runs: true
+
+      schedule:
+        quartz_cron_expression: "0 0 6 * * ?"
+        timezone_id: "UTC"
+        pause_status: PAUSED
+
+      health:
+        rules:
+          - metric: RUN_DURATION_SECONDS
+            op: GREATER_THAN
+            value: 600
+
+      queue:
+        enabled: true
 
       tasks:
         - task_key: silver_transformations
+          description: "Silver layer: cleanses bronze data, applies SCD2, writes 11 tables"
           pipeline_task:
             pipeline_id: ${resources.pipelines.silver_pipeline.id}
             full_refresh: false
+          timeout_seconds: 600
+          retry_on_timeout: true
 
         - task_key: gold_dimensions
+          description: "Gold layer: builds star schema with dims, facts, and aggregations"
           depends_on:
             - task_key: silver_transformations
           pipeline_task:
             pipeline_id: ${resources.pipelines.gold_pipeline.id}
             full_refresh: false
+          timeout_seconds: 600
+          retry_on_timeout: true
+
+        - task_key: data_quality_checks
+          description: "Validates referential integrity, uniqueness, row counts, business rules"
+          depends_on:
+            - task_key: gold_dimensions
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.dq_pipeline.id}
+            full_refresh: false
+          timeout_seconds: 300
+          retry_on_timeout: true
 
       max_concurrent_runs: 1
       timeout_seconds: 1800

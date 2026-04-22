@@ -23,3 +23,15 @@ resources:
       channel: PREVIEW
       continuous: false
       development: true
+
+    dq_pipeline:
+      name: "[${bundle.target}] Maven Market Data Quality"
+      catalog: ${var.catalog}
+      target: ${var.gold_schema}
+      libraries:
+        - file:
+            path: ../src/quality/data_quality_validation.py
+      serverless: true
+      channel: PREVIEW
+      continuous: false
+      development: true
