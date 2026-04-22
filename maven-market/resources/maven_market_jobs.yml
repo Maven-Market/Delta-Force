@@ -22,19 +22,20 @@ resources:
         rules:
           - metric: RUN_DURATION_SECONDS
             op: GREATER_THAN
-            value: 900
+            value: 3600
 
       queue:
         enabled: true
       max_concurrent_runs: 1
-      timeout_seconds: 1800
+      timeout_seconds: 3600
 
       job_clusters:
         - job_cluster_key: bronze_cluster
           new_cluster:
-            spark_version: "17.3.x-scala2.13"
-            node_type_id: Standard_D2ds_v6
+            spark_version: "15.4.x-scala2.12"
+            node_type_id: Standard_DS3_v2
             num_workers: 0
+            data_security_mode: SINGLE_USER
             spark_conf:
               spark.databricks.cluster.profile: singleNode
               spark.master: "local[*]"
@@ -42,24 +43,29 @@ resources:
               ResourceClass: SingleNode
 
       tasks:
-        # ── LAYER 1: BRONZE FAN-OUT (4 parallel, your existing scripts) ──
+        # ── LAYER 1: BRONZE FAN-OUT (4 parallel) ──
         - task_key: ingest_csv
           description: "AutoLoader: transactions, stores, regions, calendar, returns"
           job_cluster_key: bronze_cluster
           spark_python_task:
             python_file: ../src/bronze/ingesting_csv.py
             source: WORKSPACE
-          timeout_seconds: 600
+          timeout_seconds: 1200
           retry_on_timeout: true
+          max_retries: 1
 
         - task_key: ingest_mongo
           description: "MongoDB: products + customers"
           job_cluster_key: bronze_cluster
+          libraries:
+            - pypi:
+                package: pymongo
           spark_python_task:
             python_file: ../src/bronze/mongo_ingestion.py
             source: WORKSPACE
-          timeout_seconds: 600
+          timeout_seconds: 1200
           retry_on_timeout: true
+          max_retries: 1
 
         - task_key: ingest_kafka_inventory
           description: "Kafka: inventory stream"
@@ -67,8 +73,9 @@ resources:
           spark_python_task:
             python_file: ../src/bronze/ingesting_inventry_kafka.py
             source: WORKSPACE
-          timeout_seconds: 600
+          timeout_seconds: 1200
           retry_on_timeout: true
+          max_retries: 1
 
         - task_key: ingest_kafka_orders
           description: "Kafka: orders stream"
@@ -76,8 +83,9 @@ resources:
           spark_python_task:
             python_file: ../src/bronze/ingesting_orders_kafka.py
             source: WORKSPACE
-          timeout_seconds: 600
+          timeout_seconds: 1200
           retry_on_timeout: true
+          max_retries: 1
 
         # ── LAYER 2: SILVER FAN-IN (waits for all bronze) ───
         - task_key: silver_transformations
@@ -91,7 +99,7 @@ resources:
           pipeline_task:
             pipeline_id: ${resources.pipelines.silver_pipeline.id}
             full_refresh: false
-          timeout_seconds: 600
+          timeout_seconds: 1200
           retry_on_timeout: true
 
         # ── LAYER 3: GOLD SEQUENTIAL ────────────────────────
@@ -103,7 +111,7 @@ resources:
           pipeline_task:
             pipeline_id: ${resources.pipelines.gold_pipeline.id}
             full_refresh: false
-          timeout_seconds: 600
+          timeout_seconds: 1200
           retry_on_timeout: true
 
         # ── LAYER 4a: DQ CONDITIONAL (only if gold succeeds) ─
@@ -115,7 +123,7 @@ resources:
           pipeline_task:
             pipeline_id: ${resources.pipelines.dq_pipeline.id}
             full_refresh: false
-          timeout_seconds: 300
+          timeout_seconds: 600
 
         # ── LAYER 4b: NOTIFICATION (always runs) ────────────
         - task_key: pipeline_notification
@@ -126,4 +134,4 @@ resources:
           pipeline_task:
             pipeline_id: ${resources.pipelines.notify_pipeline.id}
             full_refresh: false
-          timeout_seconds: 300
+          timeout_seconds: 600
