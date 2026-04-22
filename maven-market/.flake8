@@ -9,4 +9,5 @@ per-file-ignores =
     src/bronze/mongo_ingestion.py:F821
     src/bronze/ingesting_inventry_kafka.py:F821
     src/bronze/ingesting_orders_kafka.py:F821
+    src/Governance/*.py:F821
 exclude = .git,__pycache__,.bundle

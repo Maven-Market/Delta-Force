@@ -22,7 +22,7 @@ sys.path.append(_src_dir)
 _bundle_root = os.path.dirname(_src_dir)
 
 from utils.config_loader import load_config
-from utils.logger import DatabricksLogger  # Imported your new logger
+from utils.logger import DatabricksLogger
 
 # =====================================
 # Initialize Spark & Logger
@@ -38,9 +38,13 @@ logger = DatabricksLogger(
 )
 
 # =====================================
-# Load Config
+# Load Config (env-aware)
 # =====================================
-config_path = os.path.join(_bundle_root, "config", "dev", "dev_config.yaml")
+_env = os.environ.get("BUNDLE_TARGET", "dev")
+config_path = os.path.join(_bundle_root, "config", _env, f"{_env}_config.yaml")
+if not os.path.exists(config_path):
+    config_path = os.path.join(_bundle_root, "config", "dev", "dev_config.yaml")
+
 config = load_config(config_path)
 
 catalog = config["catalog"]
@@ -54,7 +58,7 @@ checkpoints = config["checkpoints"]
 spark.sql(f"CREATE SCHEMA IF NOT EXISTS {catalog}.{bronze_schema}")
 
 # =====================================
-# Define Schemas (Keeping your existing schemas)
+# Define Schemas
 # =====================================
 schemas = {
     "calendar": StructType([StructField("date", DateType(), True)]),
@@ -94,19 +98,17 @@ schemas = {
     ])
 }
 
+
 # ======================================
-# Auto Loader Function
+# Auto Loader Function (availableNow for batch)
 # ======================================
 def ingest_table_autoloader(table_name):
     step_name = f"Ingest_{table_name}"
 
     try:
         print(f"Starting ingestion for: {table_name}")
-
-        # Log Start of Stream
         logger.log_to_delta(step_name, "STREAM_STARTING")
 
-        # Get config values
         source_path = paths[table_name]
         checkpoint_path = checkpoints[table_name]
         schema = schemas.get(table_name)
@@ -121,48 +123,39 @@ def ingest_table_autoloader(table_name):
             .option("cloudFiles.format", "csv")
             .option("header", "true")
             .option("cloudFiles.inferColumnTypes", "false")
-            .option("cloudFiles.includeExistingFiles", "true") # Changed to true for initial load testing
+            .option("cloudFiles.includeExistingFiles", "true")
             .schema(schema)
             .load(source_path)
         )
 
-        # Write to Delta table
+        # Write to Delta table using availableNow trigger
+        # This processes all available data then terminates — required for Job tasks
         query = (
             df.writeStream
             .format("delta")
             .option("checkpointLocation", checkpoint_path)
             .option("mergeSchema", "true")
-            .trigger(processingTime="30 seconds")
+            .trigger(availableNow=True)
             .toTable(f"{catalog}.{bronze_schema}.{table_name}")
         )
 
-        # Log initialization success
-        logger.log_to_delta(step_name, "STREAM_RUNNING")
+        query.awaitTermination()
+        logger.log_to_delta(step_name, "SUCCESS")
+        print(f"Ingestion complete for: {table_name}")
         return query
 
     except Exception as e:
-        # Log initialization failure
-        logger.log_to_delta(step_name, "STREAM_FAILED_TO_START", error_message=str(e))
-        print(f"Failed to start stream for {table_name}: {str(e)}")
-        return None
+        logger.log_to_delta(step_name, "FAILED", error_message=str(e))
+        print(f"Failed ingestion for {table_name}: {str(e)}")
+        raise
+
 
 # ======================================
 # Run All Tables
 # ======================================
 tables = ["transactions", "regions", "stores", "returns", "calendar"]
-queries = []
 
 for table in tables:
-    q = ingest_table_autoloader(table)
-    if q is not None:
-        queries.append(q)
+    ingest_table_autoloader(table)
 
-print("All Bronze Auto Loader streams initialized. Monitoring...")
-
-# Keep streams running and handle termination errors
-try:
-    for q in queries:
-        q.awaitTermination()
-except Exception as e:
-    logger.log_to_delta("Global_Stream_Monitor", "CRITICAL_FAILURE", error_message=str(e))
-    raise e
+print("All Bronze CSV ingestion complete.")

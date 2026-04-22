@@ -7,7 +7,10 @@ from pyspark.sql.types import (
     StructType, StructField, StringType, IntegerType, DateType
 )
 
-sys.path.insert(0, "/Workspace/Maven-market/maven-market/src")
+# Dynamic path resolution for both workspace and CI contexts
+_test_dir = os.path.dirname(os.path.abspath(__file__))
+_project_root = os.path.dirname(_test_dir)
+sys.path.insert(0, os.path.join(_project_root, "src"))
 
 
 # ═══════════════════════════════════════════════════════════════

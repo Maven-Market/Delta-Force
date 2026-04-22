@@ -1,17 +1,23 @@
 # ================================
-# KAFKA → DATABRICKS BRONZE INGESTION (ORDERS)
+# KAFKA -> DATABRICKS BRONZE INGESTION (ORDERS)
 # ================================
 
 from pyspark.sql import SparkSession
 from pyspark.sql.functions import col, from_json
 from pyspark.sql.types import StructType, StructField, StringType, IntegerType
 import sys
+import os
 
-# =====================
-# LOAD CONFIG & LOGGER
-# =====================
+# ── Dynamic Path Resolution ─────────────────────────────
+try:
+    _this_file = os.path.abspath(__file__)
+except NameError:
+    _this_file = os.path.abspath(sys.argv[0])
 
-sys.path.append("/Workspace/Maven-market/maven-market/src")
+_src_dir = os.path.dirname(os.path.dirname(_this_file))
+sys.path.append(_src_dir)
+_bundle_root = os.path.dirname(_src_dir)
+
 from utils.config_loader import load_config
 from utils.logger import DatabricksLogger
 
@@ -22,26 +28,24 @@ logger = DatabricksLogger(
     audit_table="maven_market_catalog.audit.audit_logs"
 )
 
-config_path = "/Workspace/Maven-market/maven-market/config/dev/dev_config.yaml"
+# ── Load Config (env-aware) ────────────────────────────
+_env = os.environ.get("BUNDLE_TARGET", "dev")
+config_path = os.path.join(_bundle_root, "config", _env, f"{_env}_config.yaml")
+if not os.path.exists(config_path):
+    config_path = os.path.join(_bundle_root, "config", "dev", "dev_config.yaml")
+
 config = load_config(config_path)
 
-# =====================
-# READ CONFIG VALUES (Aligned with YAML)
-# =====================
-
+# ── Read Config Values ────────────────────────────────
 BOOTSTRAP_SERVER = config["kafka"]["bootstrap_server"]
 TOPIC            = config["kafka"]["order_topic"]
-# Updated to pull from 'order_kafka' key in checkpoints section of YAML
 CHECKPOINT_PATH  = config["checkpoints"]["order_kafka"]
 OUTPUT_PATH      = config["paths"]["order_output"]
 
 CATALOG       = config["catalog"]
 BRONZE_SCHEMA = config["schemas"]["bronze"]
 
-# =====================
-# READ SECRETS (Using YAML key names)
-# =====================
-
+# ── Read Secrets ──────────────────────────────────────
 scope = config["secrets"]["scope"]
 key_name = config["secrets"]["kafka_key_name"]
 secret_name = config["secrets"]["kafka_secret_name"]
@@ -49,17 +53,15 @@ secret_name = config["secrets"]["kafka_secret_name"]
 API_KEY = dbutils.secrets.get(scope=scope, key=key_name)
 API_SECRET = dbutils.secrets.get(scope=scope, key=secret_name)
 
+
 def start_orders_ingestion():
     step_name = "Orders_Kafka_Ingestion"
 
     try:
-        # 1. Log the attempt to start the stream
         logger.log_to_delta(step_name, "STREAM_STARTING")
         print(f"Starting Orders Kafka ingestion for topic: {TOPIC}...")
 
-        # =====================
-        # READ FROM KAFKA
-        # =====================
+        # ── Read from Kafka ──
         df_kafka = (
             spark.readStream
             .format("kafka")
@@ -75,9 +77,7 @@ def start_orders_ingestion():
             .load()
         )
 
-        # =====================
-        # PARSE DATA
-        # =====================
+        # ── Parse Data ──
         df_string = df_kafka.selectExpr("CAST(value AS STRING)")
 
         schema = StructType([
@@ -95,30 +95,25 @@ def start_orders_ingestion():
             .select("data.*")
         )
 
-        # ======================
-        # WRITE TO TABLE (Unity Catalog)
-        # ======================
+        # ── Write to Delta (availableNow for batch) ──
         query = (
             df_parsed.writeStream
             .format("delta")
             .outputMode("append")
             .option("checkpointLocation", CHECKPOINT_PATH)
-            .trigger(processingTime="5 seconds")
+            .trigger(availableNow=True)
             .toTable(f"{CATALOG}.{BRONZE_SCHEMA}.orders_kafka")
         )
 
-        # 2. Log that the stream initialization was successful
-        logger.log_to_delta(step_name, "STREAM_RUNNING")
-        print(f"Stream is running. Writing to {CATALOG}.{BRONZE_SCHEMA}.orders_kafka")
-
-        # Keep stream running
         query.awaitTermination()
+        logger.log_to_delta(step_name, "SUCCESS")
+        print(f"Orders Kafka ingestion complete -> {CATALOG}.{BRONZE_SCHEMA}.orders_kafka")
 
     except Exception as e:
-        # 3. Log any connection or runtime failures
-        logger.log_to_delta(step_name, "STREAM_FAILED", error_message=str(e))
+        logger.log_to_delta(step_name, "FAILED", error_message=str(e))
         print(f"Critical Error in Orders Kafka Stream: {str(e)}")
         raise e
+
 
 if __name__ == "__main__":
     start_orders_ingestion()

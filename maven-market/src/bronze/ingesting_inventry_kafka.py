@@ -1,42 +1,51 @@
+# ================================
+# KAFKA -> DATABRICKS BRONZE INGESTION (INVENTORY)
+# ================================
+
 from pyspark.sql import SparkSession
 from pyspark.sql.functions import col, from_json
 from pyspark.sql.types import StructType, StructField, StringType, IntegerType
 import sys
+import os
 
-# Load config and logger
-sys.path.append("/Workspace/Maven-market/maven-market/src")
+# ── Dynamic Path Resolution ─────────────────────────────
+try:
+    _this_file = os.path.abspath(__file__)
+except NameError:
+    _this_file = os.path.abspath(sys.argv[0])
+
+_src_dir = os.path.dirname(os.path.dirname(_this_file))
+sys.path.append(_src_dir)
+_bundle_root = os.path.dirname(_src_dir)
+
 from utils.config_loader import load_config
 from utils.logger import DatabricksLogger
 
-# ======================
-# INITIALIZE SPARK & LOGGER
-# ======================
+# ── Initialize Spark & Logger ──────────────────────────
 spark = SparkSession.builder.getOrCreate()
-
-# Initialize Logger
 logger = DatabricksLogger(
     app_name="Bronze_Inventory_Kafka",
     audit_table="maven_market_catalog.audit.audit_logs"
 )
 
-config_path = "/Workspace/Maven-market/maven-market/config/dev/dev_config.yaml"
+# ── Load Config (env-aware) ────────────────────────────
+_env = os.environ.get("BUNDLE_TARGET", "dev")
+config_path = os.path.join(_bundle_root, "config", _env, f"{_env}_config.yaml")
+if not os.path.exists(config_path):
+    config_path = os.path.join(_bundle_root, "config", "dev", "dev_config.yaml")
+
 config = load_config(config_path)
 
-# ======================
-# READ CONFIG (Aligned with YAML keys)
-# ======================
+# ── Read Config Values ────────────────────────────────
 BOOTSTRAP_SERVER = config["kafka"]["bootstrap_server"]
 TOPIC            = config["kafka"]["inventry_topic"]
 CHECKPOINT_PATH  = config["checkpoints"]["inventry_kafka"]
 OUTPUT_PATH      = config["paths"]["inventry_output"]
 
-# Catalog details for writing to Table
-CATALOG = config["catalog"]
+CATALOG       = config["catalog"]
 BRONZE_SCHEMA = config["schemas"]["bronze"]
 
-# ======================
-# READ SECRETS (Using YAML key names)
-# ======================
+# ── Read Secrets ──────────────────────────────────────
 scope = config["secrets"]["scope"]
 key_name = config["secrets"]["kafka_key_name"]
 secret_name = config["secrets"]["kafka_secret_name"]
@@ -44,17 +53,15 @@ secret_name = config["secrets"]["kafka_secret_name"]
 API_KEY = dbutils.secrets.get(scope=scope, key=key_name)
 API_SECRET = dbutils.secrets.get(scope=scope, key=secret_name)
 
+
 def start_ingestion():
     step_name = "Inventory_Kafka_Ingestion"
 
     try:
-        # 1. Log the attempt to start
         logger.log_to_delta(step_name, "STREAM_STARTING")
         print(f"Starting Inventory Kafka ingestion for topic: {TOPIC}...")
 
-        # ======================
-        # READ KAFKA
-        # ======================
+        # ── Read Kafka ──
         df_kafka = (
             spark.readStream
             .format("kafka")
@@ -70,9 +77,7 @@ def start_ingestion():
             .load()
         )
 
-        # ======================
-        # PARSE DATA
-        # ======================
+        # ── Parse Data ──
         df_string = df_kafka.selectExpr("CAST(value AS STRING)")
 
         schema = StructType([
@@ -90,31 +95,25 @@ def start_ingestion():
             .select("data.*")
         )
 
-        # ======================
-        # WRITE TO TABLE (Unity Catalog)
-        # ======================
-        # We use toTable so it shows up in your 'bronze' schema UI
+        # ── Write to Delta (availableNow for batch) ──
         query = (
             df_parsed.writeStream
             .format("delta")
             .outputMode("append")
             .option("checkpointLocation", CHECKPOINT_PATH)
-            .trigger(processingTime="5 seconds")
+            .trigger(availableNow=True)
             .toTable(f"{CATALOG}.{BRONZE_SCHEMA}.inventry_kafka")
         )
 
-        # 2. Log that the stream is now active
-        logger.log_to_delta(step_name, "STREAM_RUNNING")
-        print(f"Stream is running. Writing to {CATALOG}.{BRONZE_SCHEMA}.inventry_kafka")
-
-        # Keep the stream running
         query.awaitTermination()
+        logger.log_to_delta(step_name, "SUCCESS")
+        print(f"Inventory Kafka ingestion complete -> {CATALOG}.{BRONZE_SCHEMA}.inventry_kafka")
 
     except Exception as e:
-        # 3. Log the failure if the stream crashes or fails to start
-        logger.log_to_delta(step_name, "STREAM_FAILED", error_message=str(e))
+        logger.log_to_delta(step_name, "FAILED", error_message=str(e))
         print(f"Error in Inventory Kafka Stream: {str(e)}")
         raise e
+
 
 if __name__ == "__main__":
     start_ingestion()

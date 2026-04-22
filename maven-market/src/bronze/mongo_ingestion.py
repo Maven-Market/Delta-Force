@@ -4,15 +4,24 @@
 
 import json
 import sys
+import os
 from datetime import datetime
 import pymongo
 import pandas as pd
 from pyspark.sql.functions import current_timestamp, lit
 from pyspark.sql import SparkSession
 
-# ── Load Logger & Config ──────────────────────────────────────
-sys.path.append("/Workspace/Maven-market/maven-market/src")
-from utils.config_loader import load_config # Using your existing loader
+# ── Dynamic Path Resolution ───────────────────────────────────
+try:
+    _this_file = os.path.abspath(__file__)
+except NameError:
+    _this_file = os.path.abspath(sys.argv[0])
+
+_src_dir = os.path.dirname(os.path.dirname(_this_file))
+sys.path.append(_src_dir)
+_bundle_root = os.path.dirname(_src_dir)
+
+from utils.config_loader import load_config
 from utils.logger import DatabricksLogger
 
 # Initialize Spark and Logger
@@ -22,8 +31,12 @@ logger = DatabricksLogger(
     audit_table="maven_market_catalog.audit.audit_logs"
 )
 
-# Load pipeline config
-config_path = f"/Workspace/Maven-market/maven-market/config/dev/config.json"
+# Load pipeline config (JSON) — env-aware
+_env = os.environ.get("BUNDLE_TARGET", "dev")
+config_path = os.path.join(_bundle_root, "config", _env, "config.json")
+if not os.path.exists(config_path):
+    config_path = os.path.join(_bundle_root, "config", "dev", "config.json")
+
 with open(config_path, "r") as f:
     config = json.load(f)
 
@@ -41,6 +54,7 @@ PRODUCTS_TABLE  = config["bronze_tables"]["products"]
 CUSTOMERS_TABLE = config["bronze_tables"]["customers"]
 SOURCE          = config["ingestion_metadata"]["source_system"]
 
+
 # ── Helper Function ───────────────────────────────────────────
 def read_mongo_collection(uri, database, collection):
     client = pymongo.MongoClient(uri)
@@ -55,11 +69,12 @@ def read_mongo_collection(uri, database, collection):
     pdf = pd.DataFrame(docs)
     return spark.createDataFrame(pdf)
 
+
 # ── Products Ingestion ────────────────────────────────────────
 step_products = "Ingest_Mongo_Products"
 try:
     logger.log_to_delta(step_products, "STARTED")
-    print("⏳ Ingesting Products from MongoDB Atlas...")
+    print("Ingesting Products from MongoDB Atlas...")
 
     products_df = read_mongo_collection(MONGO_URI, MONGO_DB, PRODUCTS_COL)
 
@@ -78,7 +93,7 @@ try:
         .saveAsTable(PRODUCTS_TABLE)
 
     logger.log_to_delta(step_products, "SUCCESS", record_count=row_count)
-    print(f"Products ingested: {row_count} rows → {PRODUCTS_TABLE}")
+    print(f"Products ingested: {row_count} rows -> {PRODUCTS_TABLE}")
 
 except Exception as e:
     logger.log_to_delta(step_products, "FAILED", error_message=str(e))
@@ -89,7 +104,7 @@ except Exception as e:
 step_customers = "Ingest_Mongo_Customers"
 try:
     logger.log_to_delta(step_customers, "STARTED")
-    print("⏳ Ingesting Customers from MongoDB Atlas...")
+    print("Ingesting Customers from MongoDB Atlas...")
 
     customers_df = read_mongo_collection(MONGO_URI, MONGO_DB, CUSTOMERS_COL)
 
@@ -108,7 +123,7 @@ try:
         .saveAsTable(CUSTOMERS_TABLE)
 
     logger.log_to_delta(step_customers, "SUCCESS", record_count=row_count)
-    print(f"Customers ingested: {row_count} rows → {CUSTOMERS_TABLE}")
+    print(f"Customers ingested: {row_count} rows -> {CUSTOMERS_TABLE}")
 
 except Exception as e:
     logger.log_to_delta(step_customers, "FAILED", error_message=str(e))
@@ -117,6 +132,5 @@ except Exception as e:
 
 # ── Bronze Layer Verification ─────────────────────────────────
 print("=" * 55)
-print("📊 BRONZE LAYER VERIFICATION")
+print("BRONZE LAYER VERIFICATION - MongoDB ingestion complete")
 print("=" * 55)
-# ... rest of your verification code stays the same
