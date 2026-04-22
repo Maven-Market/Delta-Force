@@ -6,11 +6,13 @@ include:
 
 variables:
   env:
-    description: Environment name (dev or prod)
+    description: "Environment name"
     default: dev
   catalog:
-    description: Unity Catalog name
+    description: "Unity Catalog name"
     default: maven_market_catalog
+  bronze_schema:
+    default: bronze
   silver_schema:
     default: silver
   gold_schema:
@@ -24,8 +26,9 @@ targets:
       host: https://adb-7405615509098243.3.azuredatabricks.net
     variables:
       env: dev
-      silver_schema: dev_silver
-      gold_schema: dev_gold
+      bronze_schema: anupam_bronze
+      silver_schema: anupam_silver
+      gold_schema: anupam_gold
 
   prod:
     mode: production
@@ -35,5 +38,6 @@ targets:
       user_name: anupamom322@gmail.com
     variables:
       env: prod
+      bronze_schema: bronze
       silver_schema: silver
       gold_schema: gold

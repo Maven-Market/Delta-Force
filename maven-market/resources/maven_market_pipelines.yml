@@ -1,37 +1,102 @@
 resources:
   pipelines:
+    # ── Bronze Layer (4 parallel pipelines) ─────────────────
+    bronze_csv_transactions:
+      name: "[${bundle.target}] Maven Bronze Transactions"
+      catalog: ${var.catalog}
+      target: ${var.bronze_schema}
+      serverless: true
+      channel: PREVIEW
+      continuous: false
+      development: true
+      libraries:
+        - file:
+            path: ../src/bronze/dlt_ingest_transactions.py
+
+    bronze_csv_reference:
+      name: "[${bundle.target}] Maven Bronze Reference"
+      catalog: ${var.catalog}
+      target: ${var.bronze_schema}
+      serverless: true
+      channel: PREVIEW
+      continuous: false
+      development: true
+      libraries:
+        - file:
+            path: ../src/bronze/dlt_ingest_csv_reference.py
+
+    bronze_kafka:
+      name: "[${bundle.target}] Maven Bronze Kafka"
+      catalog: ${var.catalog}
+      target: ${var.bronze_schema}
+      serverless: true
+      channel: PREVIEW
+      continuous: false
+      development: true
+      libraries:
+        - file:
+            path: ../src/bronze/dlt_ingest_kafka.py
+
+    bronze_mongo:
+      name: "[${bundle.target}] Maven Bronze MongoDB"
+      catalog: ${var.catalog}
+      target: ${var.bronze_schema}
+      serverless: true
+      channel: PREVIEW
+      continuous: false
+      development: true
+      libraries:
+        - file:
+            path: ../src/bronze/dlt_ingest_mongo.py
+
+    # ── Silver Layer ────────────────────────────────────────
     silver_pipeline:
-      name: "[${bundle.target}] Maven Market Silver"
+      name: "[${bundle.target}] Maven Silver Transformations"
       catalog: ${var.catalog}
       target: ${var.silver_schema}
+      serverless: true
+      channel: PREVIEW
+      continuous: false
+      development: true
       libraries:
         - file:
             path: ../src/silver/Silver_transformations.py
+
+    # ── Gold Layer ──────────────────────────────────────────
+    gold_pipeline:
+      name: "[${bundle.target}] Maven Gold Star Schema"
+      catalog: ${var.catalog}
+      target: ${var.gold_schema}
       serverless: true
       channel: PREVIEW
       continuous: false
       development: true
-
-    gold_pipeline:
-      name: "[${bundle.target}] Maven Market Gold"
-      catalog: ${var.catalog}
-      target: ${var.gold_schema}
       libraries:
         - file:
             path: ../src/gold/Gold_implementation.py
+
+    # ── Data Quality ────────────────────────────────────────
+    dq_pipeline:
+      name: "[${bundle.target}] Maven Data Quality"
+      catalog: ${var.catalog}
+      target: ${var.gold_schema}
       serverless: true
       channel: PREVIEW
       continuous: false
       development: true
-
-    dq_pipeline:
-      name: "[${bundle.target}] Maven Market Data Quality"
-      catalog: ${var.catalog}
-      target: ${var.gold_schema}
       libraries:
         - file:
             path: ../src/quality/data_quality_validation.py
+
+    # ── Notification / Audit ────────────────────────────────
+    notify_pipeline:
+      name: "[${bundle.target}] Maven Pipeline Notification"
+      catalog: ${var.catalog}
+      target: ${var.gold_schema}
       serverless: true
       channel: PREVIEW
       continuous: false
       development: true
+      libraries:
+        - file:
+            path: ../src/utils/pipeline_notification.py

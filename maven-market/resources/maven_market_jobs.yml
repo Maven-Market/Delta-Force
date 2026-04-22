@@ -3,65 +3,116 @@ resources:
     maven_market_pipeline_job:
       name: "[${bundle.target}] Maven Market - End-to-End Pipeline"
       description: |
-        Production-grade Maven Market medallion pipeline.
-        DAG: Silver DLT -> Gold DLT -> Data Quality Validation.
-        All tasks run on serverless. Retry policies and health rules enabled.
+        Production-grade medallion pipeline with advanced DAG patterns.
+        Fan-out: 4 parallel bronze | Fan-in: Silver | Sequential: Gold
+        Conditional: DQ (if success) | Error handling: Notification (always)
       tags:
         project: maven-market
         environment: ${var.env}
-        tier: production
+        pattern: fan-out-fan-in
 
       email_notifications:
-        on_start:
-          - ${workspace.current_user.userName}
-        on_success:
-          - ${workspace.current_user.userName}
-        on_failure:
-          - ${workspace.current_user.userName}
+        on_start:  [${workspace.current_user.userName}]
+        on_success: [${workspace.current_user.userName}]
+        on_failure: [${workspace.current_user.userName}]
         no_alert_for_skipped_runs: true
 
       schedule:
         quartz_cron_expression: "0 0 6 * * ?"
-        timezone_id: "UTC"
+        timezone_id: UTC
         pause_status: PAUSED
 
       health:
         rules:
           - metric: RUN_DURATION_SECONDS
             op: GREATER_THAN
-            value: 600
+            value: 900
 
       queue:
         enabled: true
+      max_concurrent_runs: 1
+      timeout_seconds: 1800
 
       tasks:
+        # ── LAYER 1: BRONZE FAN-OUT (4 parallel) ───────────
+        - task_key: ingest_csv_transactions
+          description: "Ingest transactions from Azure Blob CSV"
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.bronze_csv_transactions.id}
+            full_refresh: false
+          timeout_seconds: 600
+          retry_on_timeout: true
+
+        - task_key: ingest_csv_reference
+          description: "Ingest stores, regions, calendar, returns from CSV"
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.bronze_csv_reference.id}
+            full_refresh: false
+          timeout_seconds: 600
+          retry_on_timeout: true
+
+        - task_key: ingest_kafka_streaming
+          description: "Snapshot orders + inventory from Kafka"
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.bronze_kafka.id}
+            full_refresh: false
+          timeout_seconds: 600
+          retry_on_timeout: true
+
+        - task_key: ingest_mongo_documents
+          description: "Snapshot products + customers from MongoDB"
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.bronze_mongo.id}
+            full_refresh: false
+          timeout_seconds: 600
+          retry_on_timeout: true
+
+        # ── LAYER 2: SILVER FAN-IN ─────────────────────────
         - task_key: silver_transformations
-          description: "Silver layer: cleanses bronze data, applies SCD2, writes 11 tables"
+          description: "Cleanse + SCD Type 2 → 11 silver tables"
+          depends_on:
+            - task_key: ingest_csv_transactions
+            - task_key: ingest_csv_reference
+            - task_key: ingest_kafka_streaming
+            - task_key: ingest_mongo_documents
+          run_if: ALL_SUCCESS
           pipeline_task:
             pipeline_id: ${resources.pipelines.silver_pipeline.id}
             full_refresh: false
           timeout_seconds: 600
           retry_on_timeout: true
 
-        - task_key: gold_dimensions
-          description: "Gold layer: builds star schema with dims, facts, and aggregations"
+        # ── LAYER 3: GOLD SEQUENTIAL ───────────────────────
+        - task_key: gold_star_schema
+          description: "Build dims, facts, and aggregations"
           depends_on:
             - task_key: silver_transformations
+          run_if: ALL_SUCCESS
           pipeline_task:
             pipeline_id: ${resources.pipelines.gold_pipeline.id}
             full_refresh: false
           timeout_seconds: 600
           retry_on_timeout: true
 
+        # ── LAYER 4a: DQ CONDITIONAL (if success) ──────────
         - task_key: data_quality_checks
-          description: "Validates referential integrity, uniqueness, row counts, business rules"
+          description: "Validate integrity + business rules (only if gold succeeds)"
           depends_on:
-            - task_key: gold_dimensions
+            - task_key: gold_star_schema
+          run_if: ALL_SUCCESS
           pipeline_task:
             pipeline_id: ${resources.pipelines.dq_pipeline.id}
             full_refresh: false
           timeout_seconds: 300
           retry_on_timeout: true
 
-      max_concurrent_runs: 1
-      timeout_seconds: 1800
+        # ── LAYER 4b: NOTIFICATION (always runs) ───────────
+        - task_key: pipeline_notification
+          description: "Audit log — runs regardless of upstream outcome"
+          depends_on:
+            - task_key: gold_star_schema
+          run_if: ALL_DONE
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.notify_pipeline.id}
+            full_refresh: false
+          timeout_seconds: 300
