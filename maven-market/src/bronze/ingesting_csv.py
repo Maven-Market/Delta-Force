@@ -159,7 +159,7 @@ for table in tables:
 
 print("All Bronze Auto Loader streams initialized. Monitoring...")
 
-# Keep streams running and handle termination errors
+Keep streams running and handle termination errors
 try:
     for q in queries:
         q.awaitTermination()
