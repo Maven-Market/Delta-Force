@@ -12,6 +12,15 @@ variables:
   catalog:
     description: Unity Catalog name
     default: maven_market_catalog
+  bronze_schema:
+    description: "Bronze layer schema"
+    default: bronze
+  silver_schema:
+    description: "Silver layer schema"
+    default: silver
+  gold_schema:
+    description: "Gold layer schema"
+    default: gold
 
 targets:
   dev:
@@ -22,6 +31,9 @@ targets:
     variables:
       env: dev
       catalog: maven_market_catalog_dev # Keep dev data separate
+      bronze_schema: bronze
+      silver_schema: silver
+      gold_schema: gold
 
   prod:
     mode: production
@@ -33,3 +45,6 @@ targets:
     variables:
       env: prod
       catalog: maven_market_catalog # Final production catalog
+      bronze_schema: bronze
+      silver_schema: silver
+      gold_schema: gold
