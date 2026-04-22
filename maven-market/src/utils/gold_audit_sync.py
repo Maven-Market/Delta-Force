@@ -10,11 +10,11 @@ def sync_gold_metrics():
     try:
         # Check the primary business fact table
         sales_count = spark.table("maven_market_catalog.gold.fact_sales").count()
-        
+
         # Log the final completion of the entire Medallion journey
         logger.log_to_delta(
-            step="Gold_Layer_Sync", 
-            status="SUCCESS", 
+            step="Gold_Layer_Sync",
+            status="SUCCESS",
             record_count=sales_count
         )
         print(f"Gold metrics synced. Total Gold Sales Records: {sales_count}")

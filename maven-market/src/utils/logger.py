@@ -8,11 +8,11 @@ class DatabricksLogger:
         self.spark = SparkSession.builder.getOrCreate()
         self.app_name = app_name
         self.audit_table = audit_table
-        
+
         # Standard Python Logger Setup
         self.logger = logging.getLogger(app_name)
         self.logger.setLevel(logging.INFO)
-        
+
         if not self.logger.handlers:
             handler = logging.StreamHandler()
             formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -42,10 +42,10 @@ class DatabricksLogger:
         )]
 
         log_df = self.spark.createDataFrame(log_data, schema=log_schema)
-        
+
         # Append to the Delta table
         log_df.write.format("delta").mode("append").saveAsTable(self.audit_table)
-        
+
         # Also print to console
         log_msg = f"Step: {step} | Status: {status} | Count: {record_count}"
         if error_message:

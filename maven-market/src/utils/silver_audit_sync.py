@@ -13,11 +13,11 @@ def sync_silver_metrics():
     try:
         orders_count = spark.table("maven_market_catalog.silver.orders_cleansed").count()
         customers_count = spark.table("maven_market_catalog.silver.customers_scd2").count()
-        
+
         # Log a summary record
         logger.log_to_delta(
-            step="Silver_Layer_Sync", 
-            status="SUCCESS", 
+            step="Silver_Layer_Sync",
+            status="SUCCESS",
             record_count=orders_count + customers_count
         )
         print("Silver metrics synced to audit log.")

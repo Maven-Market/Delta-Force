@@ -8,7 +8,7 @@ from datetime import datetime
 import pymongo
 import pandas as pd
 from pyspark.sql.functions import current_timestamp, lit
-from pyspark.sql import SparkSession 
+from pyspark.sql import SparkSession
 
 # ── Load Logger & Config ──────────────────────────────────────
 sys.path.append("/Workspace/Maven-market/maven-market/src")

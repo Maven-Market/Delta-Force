@@ -46,7 +46,7 @@ API_SECRET = dbutils.secrets.get(scope=scope, key=secret_name)
 
 def start_ingestion():
     step_name = "Inventory_Kafka_Ingestion"
-    
+
     try:
         # 1. Log the attempt to start
         logger.log_to_delta(step_name, "STREAM_STARTING")
@@ -106,7 +106,7 @@ def start_ingestion():
         # 2. Log that the stream is now active
         logger.log_to_delta(step_name, "STREAM_RUNNING")
         print(f"Stream is running. Writing to {CATALOG}.{BRONZE_SCHEMA}.inventry_kafka")
-        
+
         # Keep the stream running
         query.awaitTermination()
 

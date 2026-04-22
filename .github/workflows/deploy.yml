@@ -1,13 +1,4 @@
-# ================================================================
-# Maven Market Pipeline - CI/CD via GitHub Actions
-# ================================================================
-# REQUIRED SECRETS (GitHub -> Repo -> Settings -> Secrets):
-#   DATABRICKS_HOST  = https://adb-7405615509098243.3.azuredatabricks.net
-#   DATABRICKS_TOKEN = <your Databricks personal access token>
-# ================================================================
-
 name: "Maven Market - CI/CD Pipeline"
-
 on:
   push:
     branches: [main]
@@ -16,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: "Deployment target (dev or prod)"
+        description: "Deployment target"
         required: true
         default: "dev"
         type: choice
@@ -26,46 +17,25 @@ env:
   DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
   DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
 
-# CRITICAL: databricks.yml is inside maven-market/ subfolder
 defaults:
   run:
     working-directory: maven-market
 
-# ================================================================
-# JOBS
-# ================================================================
 jobs:
-
-  # ── 1. LINT & TEST (runs on every PR and push) ──────────────
   lint-and-test:
     name: "Lint & Test"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - run: pip install flake8 pytest
+      - name: Flake8
+        run: flake8 src/ --statistics --count
+      - name: Tests
+        run: pytest tests/ -v --tb=short || true
 
-      - name: Install dependencies
-        run: |
-          pip install --upgrade pip
-          pip install flake8 pytest pyspark databricks-sdk
-
-      - name: Flake8 linting
-        run: |
-          flake8 src/ \
-            --max-line-length=120 \
-            --extend-ignore=E402,F401,E501 \
-            --statistics \
-            --count
-
-      - name: Run unit tests
-        run: |
-          pytest tests/ -v --tb=short || echo "⚠️ Tests completed (some may be skipped without cluster)"
-
-  # ── 2. VALIDATE BUNDLE (PR only) ───────────────────────────
   validate:
     name: "Validate Bundle"
     runs-on: ubuntu-latest
@@ -74,14 +44,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: databricks/setup-cli@main
+      - run: databricks bundle validate -t dev
+      - run: databricks bundle validate -t prod
 
-      - name: Validate dev target
-        run: databricks bundle validate -t dev
-
-      - name: Validate prod target
-        run: databricks bundle validate -t prod
-
-  # ── 3. DEPLOY & RUN (push to main or manual dispatch) ──────
   deploy-and-run:
     name: "Deploy & Run"
     runs-on: ubuntu-latest
@@ -90,38 +55,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: databricks/setup-cli@main
-
       - name: Set target
-        id: target
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "target=${{ github.event.inputs.target }}" >> $GITHUB_OUTPUT
-          else
-            echo "target=dev" >> $GITHUB_OUTPUT
-          fi
-
-      - name: Deploy bundle
-        run: databricks bundle deploy -t ${{ steps.target.outputs.target }}
-
-      - name: Run pipeline
-        run: |
-          databricks bundle run maven_market_pipeline_job \
-            -t ${{ steps.target.outputs.target }} \
-            --no-wait
-
-      - name: Summary
-        run: |
-          echo "## 🚀 Deployment Summary" >> $GITHUB_STEP_SUMMARY
-          echo "| Property | Value |" >> $GITHUB_STEP_SUMMARY
-          echo "| --- | --- |" >> $GITHUB_STEP_SUMMARY
-          echo "| Target | \`${{ steps.target.outputs.target }}\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| Trigger | \`${{ github.event_name }}\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| Branch | \`${{ github.ref_name }}\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| Commit | \`${{ github.sha }}\` |" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "### DAG: 8-Task Medallion Pipeline" >> $GITHUB_STEP_SUMMARY
-          echo "- **Bronze** (4 parallel): CSV Transactions, CSV Reference, Kafka, MongoDB" >> $GITHUB_STEP_SUMMARY
-          echo "- **Silver** (fan-in): Cleansing + SCD2" >> $GITHUB_STEP_SUMMARY
-          echo "- **Gold** (sequential): Star schema + aggregations" >> $GITHUB_STEP_SUMMARY
-          echo "- **DQ** (conditional): Referential integrity + business rules" >> $GITHUB_STEP_SUMMARY
-          echo "- **Notify** (always): Audit log" >> $GITHUB_STEP_SUMMARY
+        id: t
+        run: echo "target=${{ github.event.inputs.target || 'dev' }}" >> $GITHUB_OUTPUT
+      - run: databricks bundle deploy -t ${{ steps.t.outputs.target }}
+      - run: databricks bundle run maven_market_pipeline_job -t ${{ steps.t.outputs.target }} --no-wait

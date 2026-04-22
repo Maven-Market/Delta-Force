@@ -1,14 +1,7 @@
 import dlt
-from pyspark.sql.functions import current_timestamp, lit
+from pyspark.sql.functions import current_timestamp
 
-@dlt.table(name="pipeline_run_log", comment="Audit log of pipeline completions",
-           table_properties={"quality": "audit"})
+
+@dlt.table(name="pipeline_run_log", comment="Audit log")
 def pipeline_run_log():
-    return spark.createDataFrame([{
-        "pipeline_name": "Maven Market E2E",
-        "run_timestamp": str(current_timestamp()),
-        "status": "COMPLETED",
-        "bronze_tables": 9,
-        "silver_tables": 11,
-        "gold_tables": 9,
-    }])
+    return spark.createDataFrame([{"pipeline": "Maven Market E2E", "ts": str(current_timestamp()), "status": "DONE"}])  # noqa: F821

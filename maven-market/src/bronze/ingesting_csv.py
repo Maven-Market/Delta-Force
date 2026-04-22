@@ -99,10 +99,10 @@ schemas = {
 # ======================================
 def ingest_table_autoloader(table_name):
     step_name = f"Ingest_{table_name}"
-    
+
     try:
         print(f"Starting ingestion for: {table_name}")
-        
+
         # Log Start of Stream
         logger.log_to_delta(step_name, "STREAM_STARTING")
 
@@ -135,7 +135,7 @@ def ingest_table_autoloader(table_name):
             .trigger(processingTime="30 seconds")
             .toTable(f"{catalog}.{bronze_schema}.{table_name}")
         )
-        
+
         # Log initialization success
         logger.log_to_delta(step_name, "STREAM_RUNNING")
         return query
@@ -159,7 +159,7 @@ for table in tables:
 
 print("All Bronze Auto Loader streams initialized. Monitoring...")
 
-Keep streams running and handle termination errors
+# Keep streams running and handle termination errors
 try:
     for q in queries:
         q.awaitTermination()
