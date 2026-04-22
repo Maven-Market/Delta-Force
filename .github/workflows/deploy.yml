@@ -1,7 +1,7 @@
 name: "Maven Market - CI/CD Pipeline"
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -57,6 +57,11 @@ jobs:
       - uses: databricks/setup-cli@main
       - name: Set target
         id: t
-        run: echo "target=${{ github.event.inputs.target || 'dev' }}" >> $GITHUB_OUTPUT
+        run: |
+          if [ "${{ github.ref_name }}" = "main" ]; then
+            echo "target=prod" >> $GITHUB_OUTPUT
+          else
+            echo "target=${{ github.event.inputs.target || 'dev' }}" >> $GITHUB_OUTPUT
+          fi
       - run: databricks bundle deploy -t ${{ steps.t.outputs.target }}
       - run: databricks bundle run maven_market_pipeline_job -t ${{ steps.t.outputs.target }} --no-wait
