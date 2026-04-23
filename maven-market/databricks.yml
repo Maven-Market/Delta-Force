@@ -27,9 +27,9 @@ targets:
       host: https://adb-7405615509098243.3.azuredatabricks.net
     variables:
       env: dev
-      bronze_schema: dev_bronze
-      silver_schema: dev_silver
-      gold_schema: dev_gold
+      bronze_schema: anupam_bronze
+      silver_schema: anupam_silver
+      gold_schema: anupam_gold
 
   prod:
     mode: production
