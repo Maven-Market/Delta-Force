@@ -8,6 +8,7 @@ resources:
         project: maven-market
         environment: ${var.env}
 
+
       email_notifications:
         on_failure:
           - ${workspace.current_user.userName}
