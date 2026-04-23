@@ -30,7 +30,6 @@ targets:
       silver_schema: anupam_silver
       gold_schema: anupam_gold
 
-
   prod:
     mode: production
     workspace:
