@@ -4,6 +4,10 @@ from pyspark.sql.functions import (
     max as spark_max, min as spark_min, sum as spark_sum, when, round
 )
 
+# ── Dynamic schema resolution (works across dev/prod) ──
+_catalog = spark.conf.get("catalog")
+_gold    = spark.conf.get("gold_schema")
+
 # ═══════════════════════════════════════════════════════════════
 # MAVEN MARKET — DATA QUALITY VALIDATION PIPELINE
 # Runs after Gold layer. Validates referential integrity,
@@ -26,11 +30,11 @@ from pyspark.sql.functions import (
 @dlt.expect_or_fail("zero_orphan_stores",     "orphan_store_keys = 0")
 @dlt.expect_or_fail("zero_orphan_dates",      "orphan_date_keys = 0")
 def dq_fact_sales_integrity():
-    fact   = spark.table("maven_market_catalog.gold.fact_sales")
-    d_prod = spark.table("maven_market_catalog.gold.dim_product").select("product_key")
-    d_cust = spark.table("maven_market_catalog.gold.dim_customer").select("customer_key")
-    d_stor = spark.table("maven_market_catalog.gold.dim_store").select("store_key")
-    d_date = spark.table("maven_market_catalog.gold.dim_date").select("date_key")
+    fact   = spark.table(f"{_catalog}.{_gold}.fact_sales")
+    d_prod = spark.table(f"{_catalog}.{_gold}.dim_product").select("product_key")
+    d_cust = spark.table(f"{_catalog}.{_gold}.dim_customer").select("customer_key")
+    d_stor = spark.table(f"{_catalog}.{_gold}.dim_store").select("store_key")
+    d_date = spark.table(f"{_catalog}.{_gold}.dim_date").select("date_key")
 
     orphan_prod = fact.join(d_prod, "product_key", "left_anti").count()
     orphan_cust = fact.join(d_cust, "customer_key", "left_anti").count()
@@ -64,12 +68,12 @@ def dq_fact_sales_integrity():
 @dlt.expect_or_fail("fact_returns_not_empty", "fact_returns_count > 0")
 def dq_row_counts():
     counts = {
-        "dim_product_count":  spark.table("maven_market_catalog.gold.dim_product").count(),
-        "dim_customer_count": spark.table("maven_market_catalog.gold.dim_customer").count(),
-        "dim_store_count":    spark.table("maven_market_catalog.gold.dim_store").count(),
-        "dim_date_count":     spark.table("maven_market_catalog.gold.dim_date").count(),
-        "fact_sales_count":   spark.table("maven_market_catalog.gold.fact_sales").count(),
-        "fact_returns_count": spark.table("maven_market_catalog.gold.fact_returns").count(),
+        "dim_product_count":  spark.table(f"{_catalog}.{_gold}.dim_product").count(),
+        "dim_customer_count": spark.table(f"{_catalog}.{_gold}.dim_customer").count(),
+        "dim_store_count":    spark.table(f"{_catalog}.{_gold}.dim_store").count(),
+        "dim_date_count":     spark.table(f"{_catalog}.{_gold}.dim_date").count(),
+        "fact_sales_count":   spark.table(f"{_catalog}.{_gold}.fact_sales").count(),
+        "fact_returns_count": spark.table(f"{_catalog}.{_gold}.fact_returns").count(),
     }
     return spark.createDataFrame([counts])
 
@@ -93,10 +97,10 @@ def dq_key_uniqueness():
         return df.count() - df.select(key).distinct().count()
 
     return spark.createDataFrame([{
-        "product_dup_count":  dup_count("maven_market_catalog.gold.dim_product",  "product_key"),
-        "customer_dup_count": dup_count("maven_market_catalog.gold.dim_customer", "customer_key"),
-        "store_dup_count":    dup_count("maven_market_catalog.gold.dim_store",    "store_key"),
-        "date_dup_count":     dup_count("maven_market_catalog.gold.dim_date",     "date_key"),
+        "product_dup_count":  dup_count(f"{_catalog}.{_gold}.dim_product",  "product_key"),
+        "customer_dup_count": dup_count(f"{_catalog}.{_gold}.dim_customer", "customer_key"),
+        "store_dup_count":    dup_count(f"{_catalog}.{_gold}.dim_store",    "store_key"),
+        "date_dup_count":     dup_count(f"{_catalog}.{_gold}.dim_date",     "date_key"),
     }])
 
 
@@ -113,7 +117,7 @@ def dq_key_uniqueness():
 @dlt.expect_or_fail("no_negative_quantity",  "negative_quantity_rows = 0")
 @dlt.expect("margin_within_bounds",          "extreme_margin_rows < 10")
 def dq_business_rules():
-    fact = spark.table("maven_market_catalog.gold.fact_sales")
+    fact = spark.table(f"{_catalog}.{_gold}.fact_sales")
     return spark.createDataFrame([{
         "negative_revenue_rows":  fact.filter(col("revenue") < 0).count(),
         "negative_quantity_rows": fact.filter(col("quantity") <= 0).count(),

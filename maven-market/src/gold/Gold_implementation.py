@@ -7,6 +7,10 @@ from pyspark.sql.functions import (
     sum, avg, count, countDistinct, max
 )
 
+# ── Dynamic schema resolution (works across dev/prod) ──
+_catalog = spark.conf.get("catalog")
+_silver  = spark.conf.get("silver_schema")
+
 # ═══════════════════════════════════════════════════════════════
 # MAVEN MARKET — GOLD LAYER DLT PIPELINE
 # Pipeline : maven-market-gold-dlt
@@ -36,7 +40,7 @@ from pyspark.sql.functions import (
 )
 def dim_date():
     return (
-        spark.table("maven_market_catalog.silver.calendar_cleansed")
+        spark.table(f"{_catalog}.{_silver}.calendar_cleansed")
         .select(
             # Integer surrogate key YYYYMMDD — fast joins
             expr("cast(date_format(date, 'yyyyMMdd') as integer)")
@@ -82,7 +86,7 @@ def dim_date():
 @dlt.expect_or_drop("valid_retail_price", "product_retail_price > 0")
 def dim_product():
     return (
-        spark.table("maven_market_catalog.silver.products_scd2")
+        spark.table(f"{_catalog}.{_silver}.products_scd2")
         .filter(col("__END_AT").isNull())
         .select(
             col("product_id").alias("product_key"),
@@ -128,7 +132,7 @@ def dim_product():
 @dlt.expect_or_drop("valid_customer_key", "customer_id IS NOT NULL")
 def dim_customer():
     return (
-        spark.table("maven_market_catalog.silver.customers_scd2")
+        spark.table(f"{_catalog}.{_silver}.customers_scd2")
         .filter(col("__END_AT").isNull())
         .select(
             col("customer_id").alias("customer_key"),
@@ -178,8 +182,8 @@ def dim_customer():
 )
 @dlt.expect_or_drop("valid_store_key", "store_id IS NOT NULL")
 def dim_store():
-    stores  = spark.table("maven_market_catalog.silver.stores_cleansed")
-    regions = spark.table("maven_market_catalog.silver.regions_cleansed")
+    stores  = spark.table(f"{_catalog}.{_silver}.stores_cleansed")
+    regions = spark.table(f"{_catalog}.{_silver}.regions_cleansed")
 
     return (
         stores.join(regions, on="region_id", how="left")
@@ -229,10 +233,10 @@ def dim_store():
 @dlt.expect("positive_quantity",          "quantity > 0")
 def fact_sales():
     transactions = spark.table(
-        "maven_market_catalog.silver.transactions_cleansed"
+        f"{_catalog}.{_silver}.transactions_cleansed"
     )
     products = (
-        spark.table("maven_market_catalog.silver.products_scd2")
+        spark.table(f"{_catalog}.{_silver}.products_scd2")
         .filter(col("__END_AT").isNull())
         .select(
             "product_id",
@@ -301,10 +305,10 @@ def fact_sales():
 @dlt.expect("positive_return_qty",       "return_quantity > 0")
 def fact_returns():
     returns = spark.table(
-        "maven_market_catalog.silver.returns_cleansed"
+        f"{_catalog}.{_silver}.returns_cleansed"
     )
     products = (
-        spark.table("maven_market_catalog.silver.products_scd2")
+        spark.table(f"{_catalog}.{_silver}.products_scd2")
         .filter(col("__END_AT").isNull())
         .select(
             "product_id",
@@ -358,8 +362,8 @@ def fact_returns():
     }
 )
 def agg_monthly_revenue():
-    fact_sales = spark.table("maven_market_catalog.gold.fact_sales")
-    dim_date   = spark.table("maven_market_catalog.gold.dim_date")
+    fact_sales = dlt.read("fact_sales")
+    dim_date   = dlt.read("dim_date")
 
     return (
         fact_sales
@@ -405,9 +409,9 @@ def agg_monthly_revenue():
     }
 )
 def agg_store_performance():
-    fact_sales = spark.table("maven_market_catalog.gold.fact_sales")
-    dim_store  = spark.table("maven_market_catalog.gold.dim_store")
-    dim_date   = spark.table("maven_market_catalog.gold.dim_date")
+    fact_sales = dlt.read("fact_sales")
+    dim_store  = dlt.read("dim_store")
+    dim_date   = dlt.read("dim_date")
 
     return (
         fact_sales
@@ -467,9 +471,9 @@ def agg_store_performance():
     }
 )
 def agg_product_performance():
-    fact_sales   = spark.table("maven_market_catalog.gold.fact_sales")
-    fact_returns = spark.table("maven_market_catalog.gold.fact_returns")
-    dim_product  = spark.table("maven_market_catalog.gold.dim_product")
+    fact_sales   = dlt.read("fact_sales")
+    fact_returns = dlt.read("fact_returns")
+    dim_product  = dlt.read("dim_product")
 
     sales_agg = (
         fact_sales

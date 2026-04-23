@@ -5,9 +5,9 @@ catalog: "maven_market_catalog"
 storage_root: "abfss://maven-data@sgmavenmarketteam1.dfs.core.windows.net/"
 
 schemas:
-  bronze: "anupam_bronze"
-  silver: "anupam_silver"
-  gold: "anupam_gold"
+  bronze: "bronze"
+  silver: "silver"
+  gold: "gold"
   audit: "audit"
 
 storage:
