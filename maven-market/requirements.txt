@@ -1,0 +1,8 @@
+# CI/CD Dependencies
+# Install in GitHub Actions: pip install -r requirements.txt
+pyyaml>=6.0
+pytest>=7.0
+flake8>=6.0
+pyspark>=3.5.0
+pymongo>=4.0
+pandas>=2.0

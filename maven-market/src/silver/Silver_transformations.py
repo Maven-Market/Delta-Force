@@ -4,21 +4,31 @@ from pyspark.sql.functions import (
     trim, to_timestamp, sha2, concat_ws
 )
 
-# ─────────────────────────────────────────────
-# SCD TYPE 2 — dim_customers
-# ─────────────────────────────────────────────
+# ═══════════════════════════════════════════════════════════════
+# MAVEN MARKET — SILVER LAYER DLT PIPELINE
+# Naming convention:
+#   stg_*       → staged tables (pre-SCD2 processing)
+#   *_scd2      → SCD Type 2 history tables
+#   *_cleansed  → cleaned static dimension/fact tables
+# ═══════════════════════════════════════════════════════════════
+
+
+# ─────────────────────────────────────────────────────────────
+# SCD TYPE 2 — customers
+# ─────────────────────────────────────────────────────────────
 
 @dlt.table(
-    name="dim_customers_staged",
-    comment="Staged customers for SCD Type 2 processing",
+    name="stg_customers",
+    comment="Staged customers from Bronze — prepared for SCD Type 2 processing",
     table_properties={"quality": "silver"}
 )
 @dlt.expect_or_drop("valid_customer_id", "customer_id IS NOT NULL")
 @dlt.expect_or_drop("valid_first_name",  "first_name IS NOT NULL")
-def dim_customers_staged():
+def stg_customers():
     return (
         spark.readStream
         .format("delta")
+        .option("skipChangeCommits", "true")
         .table("maven_market_catalog.bronze.customers_raw")
         .select(
             col("customer_id").cast("integer"),
@@ -53,18 +63,19 @@ def dim_customers_staged():
         )
     )
 
+
 dlt.create_streaming_table(
-    name="dim_customers_scd2",
-    comment="SCD Type 2 customer dimension — full history of changes",
+    name="customers_scd2",
+    comment="SCD Type 2 customer history — tracks changes in city, income, occupation etc.",
     table_properties={"quality": "silver"}
 )
 
 dlt.apply_changes(
-    target     = "dim_customers_scd2",
-    source     = "dim_customers_staged",
-    keys       = ["customer_id"],
-    sequence_by = col("bronze_ingested_at"),
-    stored_as_scd_type = 2,
+    target              = "customers_scd2",
+    source              = "stg_customers",
+    keys                = ["customer_id"],
+    sequence_by         = col("bronze_ingested_at"),
+    stored_as_scd_type  = 2,
     track_history_column_list = [
         "customer_city",
         "customer_state_province",
@@ -76,22 +87,24 @@ dlt.apply_changes(
     ]
 )
 
-# ─────────────────────────────────────────────
-# SCD TYPE 2 — dim_products
-# ─────────────────────────────────────────────
+
+# ─────────────────────────────────────────────────────────────
+# SCD TYPE 2 — products
+# ─────────────────────────────────────────────────────────────
 
 @dlt.table(
-    name="dim_products_staged",
-    comment="Staged products for SCD Type 2 processing",
+    name="stg_products",
+    comment="Staged products from Bronze — prepared for SCD Type 2 processing",
     table_properties={"quality": "silver"}
 )
 @dlt.expect_or_drop("valid_product_id",   "product_id IS NOT NULL")
 @dlt.expect_or_drop("valid_product_name", "product_name IS NOT NULL")
 @dlt.expect("valid_retail_price",         "product_retail_price > 0")
-def dim_products_staged():
+def stg_products():
     return (
         spark.readStream
         .format("delta")
+        .option("skipChangeCommits", "true")
         .table("maven_market_catalog.bronze.products_raw")
         .select(
             col("product_id").cast("integer"),
@@ -109,18 +122,19 @@ def dim_products_staged():
         )
     )
 
+
 dlt.create_streaming_table(
-    name="dim_products_scd2",
-    comment="SCD Type 2 product dimension — tracks price and cost changes",
+    name="products_scd2",
+    comment="SCD Type 2 product history — tracks changes in price and cost",
     table_properties={"quality": "silver"}
 )
 
 dlt.apply_changes(
-    target     = "dim_products_scd2",
-    source     = "dim_products_staged",
-    keys       = ["product_id"],
-    sequence_by = col("bronze_ingested_at"),
-    stored_as_scd_type = 2,
+    target              = "products_scd2",
+    source              = "stg_products",
+    keys                = ["product_id"],
+    sequence_by         = col("bronze_ingested_at"),
+    stored_as_scd_type  = 2,
     track_history_column_list = [
         "product_retail_price",
         "product_cost",
@@ -128,17 +142,18 @@ dlt.apply_changes(
     ]
 )
 
-# ─────────────────────────────────────────────
-# REMAINING DIMENSIONS (no changes)
-# ─────────────────────────────────────────────
+
+# ─────────────────────────────────────────────────────────────
+# CLEANSED STATIC DIMENSIONS
+# ─────────────────────────────────────────────────────────────
 
 @dlt.table(
-    name="dim_regions",
-    comment="Cleansed region dimension from CSV",
+    name="regions_cleansed",
+    comment="Cleansed region dimension from CSV Bronze",
     table_properties={"quality": "silver"}
 )
 @dlt.expect_or_drop("valid_region_id", "region_id IS NOT NULL")
-def dim_regions():
+def regions_cleansed():
     return (
         spark.table("maven_market_catalog.bronze.regions")
         .select(
@@ -152,13 +167,13 @@ def dim_regions():
 
 
 @dlt.table(
-    name="dim_stores",
-    comment="Cleansed store dimension from CSV",
+    name="stores_cleansed",
+    comment="Cleansed store dimension from CSV Bronze",
     table_properties={"quality": "silver"}
 )
 @dlt.expect_or_drop("valid_store_id",  "store_id IS NOT NULL")
 @dlt.expect_or_drop("valid_region_id", "region_id IS NOT NULL")
-def dim_stores():
+def stores_cleansed():
     return (
         spark.table("maven_market_catalog.bronze.stores")
         .select(
@@ -182,12 +197,12 @@ def dim_stores():
 
 
 @dlt.table(
-    name="dim_calendar",
-    comment="Cleansed calendar dimension from CSV",
+    name="calendar_cleansed",
+    comment="Cleansed calendar dimension from CSV Bronze",
     table_properties={"quality": "silver"}
 )
 @dlt.expect_or_drop("valid_date", "date IS NOT NULL")
-def dim_calendar():
+def calendar_cleansed():
     return (
         spark.table("maven_market_catalog.bronze.calendar")
         .select(
@@ -198,21 +213,21 @@ def dim_calendar():
     )
 
 
-# ─────────────────────────────────────────────
-# FACT TABLES (no changes)
-# ─────────────────────────────────────────────
+# ─────────────────────────────────────────────────────────────
+# CLEANSED FACT SOURCES
+# ─────────────────────────────────────────────────────────────
 
 @dlt.table(
-    name="fact_transactions",
-    comment="Cleansed transaction facts from CSV",
+    name="transactions_cleansed",
+    comment="Cleansed transaction records from CSV Bronze — source for Gold fact_sales",
     table_properties={"quality": "silver"}
 )
 @dlt.expect_or_drop("valid_transaction_date", "transaction_date IS NOT NULL")
-@dlt.expect_or_drop("valid_product_id",       "product_id IS NOT NULL")
-@dlt.expect_or_drop("valid_customer_id",      "customer_id IS NOT NULL")
-@dlt.expect_or_drop("valid_store_id",         "store_id IS NOT NULL")
-@dlt.expect("positive_quantity",              "quantity > 0")
-def fact_transactions():
+@dlt.expect_or_drop("valid_product_id",        "product_id IS NOT NULL")
+@dlt.expect_or_drop("valid_customer_id",       "customer_id IS NOT NULL")
+@dlt.expect_or_drop("valid_store_id",          "store_id IS NOT NULL")
+@dlt.expect("positive_quantity",               "quantity > 0")
+def transactions_cleansed():
     return (
         spark.table("maven_market_catalog.bronze.transactions")
         .select(
@@ -228,15 +243,15 @@ def fact_transactions():
 
 
 @dlt.table(
-    name="fact_returns",
-    comment="Cleansed returns facts from CSV",
+    name="returns_cleansed",
+    comment="Cleansed returns records from CSV Bronze — source for Gold fact_returns",
     table_properties={"quality": "silver"}
 )
 @dlt.expect_or_drop("valid_return_date", "return_date IS NOT NULL")
 @dlt.expect_or_drop("valid_product_id",  "product_id IS NOT NULL")
 @dlt.expect_or_drop("valid_store_id",    "store_id IS NOT NULL")
 @dlt.expect("positive_return_qty",       "return_quantity > 0")
-def fact_returns():
+def returns_cleansed():
     return (
         spark.table("maven_market_catalog.bronze.returns")
         .select(
@@ -249,21 +264,21 @@ def fact_returns():
     )
 
 
-# ─────────────────────────────────────────────
-# KAFKA TABLES (no changes)
-# ─────────────────────────────────────────────
+# ─────────────────────────────────────────────────────────────
+# CLEANSED KAFKA SOURCES
+# ─────────────────────────────────────────────────────────────
 
 @dlt.table(
-    name="fact_orders",
-    comment="Cleansed orders from Kafka Bronze Delta table",
+    name="orders_cleansed",
+    comment="Cleansed orders from Kafka Bronze — source for Gold real-time fact_sales",
     table_properties={"quality": "silver"}
 )
 @dlt.expect_or_drop("valid_order_id",   "order_id IS NOT NULL")
 @dlt.expect_or_drop("valid_product_id", "product_id IS NOT NULL")
 @dlt.expect("positive_quantity",        "quantity > 0")
-def fact_orders():
+def orders_cleansed():
     return (
-        spark.table("maven_market_catalog.bronze.orders_kafka")
+        dlt.read_stream("maven_market_catalog.bronze.orders_kafka")
         .select(
             col("order_id").cast("integer"),
             col("product_id").cast("integer"),
@@ -278,16 +293,16 @@ def fact_orders():
 
 
 @dlt.table(
-    name="fact_inventory",
-    comment="Cleansed inventory from Kafka Bronze Delta table",
+    name="inventory_cleansed",
+    comment="Cleansed inventory events from Kafka Bronze — source for Gold inventory alerts",
     table_properties={"quality": "silver"}
 )
 @dlt.expect_or_drop("valid_event_id",   "event_id IS NOT NULL")
 @dlt.expect_or_drop("valid_product_id", "product_id IS NOT NULL")
 @dlt.expect_or_drop("valid_store_id",   "store_id IS NOT NULL")
-def fact_inventory():
+def inventory_cleansed():
     return (
-        spark.table("maven_market_catalog.bronze.inventry_kafka")
+        dlt.read_stream("maven_market_catalog.bronze.inventry_kafka")
         .select(
             col("event_id").cast("integer"),
             col("product_id").cast("integer"),

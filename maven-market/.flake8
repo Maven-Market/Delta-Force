@@ -1,0 +1,13 @@
+[flake8]
+max-line-length = 120
+extend-ignore = E221,E251,E131,E203,E231,E261,E402,E501,E128,E302,E305,F401,F541,W291,W292,W293
+per-file-ignores =
+    src/silver/*.py:F821
+    src/gold/*.py:F821
+    src/quality/*.py:F821
+    src/utils/pipeline_notification.py:F821
+    src/bronze/mongo_ingestion.py:F821
+    src/bronze/ingesting_inventry_kafka.py:F821
+    src/bronze/ingesting_orders_kafka.py:F821
+    src/Governance/*.py:F821
+exclude = .git,__pycache__,.bundle

@@ -1,0 +1,141 @@
+resources:
+  jobs:
+    maven_market_pipeline_job:
+      name: "[${bundle.target}] Maven Market - End-to-End Pipeline"
+      description: |
+        Medallion pipeline: Bronze Fan-out -> Silver Fan-in -> Gold -> DQ + Notify.
+      tags:
+        project: maven-market
+        environment: ${var.env}
+
+      email_notifications:
+        on_failure:
+          - ${workspace.current_user.userName}
+        no_alert_for_skipped_runs: true
+
+      schedule:
+        quartz_cron_expression: "0 0 6 * * ?"
+        timezone_id: UTC
+        pause_status: PAUSED
+
+      health:
+        rules:
+          - metric: RUN_DURATION_SECONDS
+            op: GREATER_THAN
+            value: 7200
+
+      queue:
+        enabled: true
+      max_concurrent_runs: 1
+      timeout_seconds: 7200
+
+      job_clusters:
+        - job_cluster_key: bronze_cluster
+          new_cluster:
+            spark_version: "15.4.x-scala2.12"
+            node_type_id: Standard_D2ds_v6
+            num_workers: 0
+            data_security_mode: SINGLE_USER
+            spark_conf:
+              spark.databricks.cluster.profile: singleNode
+              spark.master: "local[*]"
+            custom_tags:
+              ResourceClass: SingleNode
+            azure_attributes:
+              availability: ON_DEMAND_AZURE
+              first_on_demand: 1
+              spot_bid_max_price: -1
+
+      tasks:
+        # ── LAYER 1: BRONZE FAN-OUT (4 parallel) ──
+        - task_key: ingest_csv
+          description: "AutoLoader: transactions, stores, regions, calendar, returns"
+          job_cluster_key: bronze_cluster
+          spark_python_task:
+            python_file: ../src/bronze/ingesting_csv.py
+            source: WORKSPACE
+          timeout_seconds: 2400
+          retry_on_timeout: true
+          max_retries: 2
+
+        - task_key: ingest_mongo
+          description: "MongoDB: products + customers"
+          job_cluster_key: bronze_cluster
+          libraries:
+            - pypi:
+                package: pymongo
+          spark_python_task:
+            python_file: ../src/bronze/mongo_ingestion.py
+            source: WORKSPACE
+          timeout_seconds: 2400
+          retry_on_timeout: true
+          max_retries: 2
+
+        - task_key: ingest_kafka_inventory
+          description: "Kafka: inventory stream"
+          job_cluster_key: bronze_cluster
+          spark_python_task:
+            python_file: ../src/bronze/ingesting_inventry_kafka.py
+            source: WORKSPACE
+          timeout_seconds: 2400
+          retry_on_timeout: true
+          max_retries: 2
+
+        - task_key: ingest_kafka_orders
+          description: "Kafka: orders stream"
+          job_cluster_key: bronze_cluster
+          spark_python_task:
+            python_file: ../src/bronze/ingesting_orders_kafka.py
+            source: WORKSPACE
+          timeout_seconds: 2400
+          retry_on_timeout: true
+          max_retries: 2
+
+        # ── LAYER 2: SILVER FAN-IN (waits for all bronze) ───
+        - task_key: silver_transformations
+          description: "Cleanse + SCD Type 2 -> 11 silver tables"
+          depends_on:
+            - task_key: ingest_csv
+            - task_key: ingest_mongo
+            - task_key: ingest_kafka_inventory
+            - task_key: ingest_kafka_orders
+          run_if: ALL_SUCCESS
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.silver_pipeline.id}
+            full_refresh: false
+          timeout_seconds: 1200
+          retry_on_timeout: true
+
+        # ── LAYER 3: GOLD SEQUENTIAL ────────────────────────
+        - task_key: gold_star_schema
+          description: "Build dims, facts, and aggregations"
+          depends_on:
+            - task_key: silver_transformations
+          run_if: ALL_SUCCESS
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.gold_pipeline.id}
+            full_refresh: false
+          timeout_seconds: 1200
+          retry_on_timeout: true
+
+        # ── LAYER 4a: DQ CONDITIONAL (only if gold succeeds) ─
+        - task_key: data_quality_checks
+          description: "Validate integrity + business rules"
+          depends_on:
+            - task_key: gold_star_schema
+          run_if: ALL_SUCCESS
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.dq_pipeline.id}
+            full_refresh: false
+          timeout_seconds: 600
+
+        # ── LAYER 4b: NOTIFICATION (always runs) ────────────
+        - task_key: pipeline_notification
+          description: "Audit log - runs regardless of outcome"
+          depends_on:
+            - task_key: gold_star_schema
+          run_if: ALL_DONE
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.notify_pipeline.id}
+            full_refresh: false
+          timeout_seconds: 600

@@ -1,0 +1,44 @@
+bundle:
+  name: "maven-market"
+
+include:
+  - resources/*.yml
+
+variables:
+  env:
+    description: "Environment name"
+    default: dev
+  catalog:
+    description: "Unity Catalog name"
+    default: maven_market_catalog
+  bronze_schema:
+    default: bronze
+  silver_schema:
+    default: silver
+  gold_schema:
+    default: gold
+
+targets:
+  dev:
+    mode: development
+    default: true
+    workspace:
+      host: https://adb-7405615509098243.3.azuredatabricks.net
+    variables:
+      env: dev
+      bronze_schema: anupam_bronze
+      silver_schema: anupam_silver
+      gold_schema: anupam_gold
+
+
+  prod:
+    mode: production
+    workspace:
+      host: https://adb-7405615509098243.3.azuredatabricks.net
+    run_as:
+      user_name: anupamom322@gmail.com
+    variables:
+      env: prod
+      bronze_schema: bronze
+      silver_schema: silver
+      gold_schema: gold

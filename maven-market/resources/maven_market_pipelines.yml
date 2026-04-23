@@ -1,0 +1,51 @@
+resources:
+  pipelines:
+    silver_pipeline:
+      name: "[${bundle.target}] Maven Silver Transformations"
+      catalog: ${var.catalog}
+      target: ${var.silver_schema}
+      serverless: true
+      channel: PREVIEW
+      continuous: false
+      libraries:
+        - file:
+            path: ../src/silver/Silver_transformations.py
+
+    gold_pipeline:
+      name: "[${bundle.target}] Maven Gold Star Schema"
+      catalog: ${var.catalog}
+      target: ${var.gold_schema}
+      serverless: true
+      channel: PREVIEW
+      continuous: false
+      configuration:
+        catalog: ${var.catalog}
+        silver_schema: ${var.silver_schema}
+      libraries:
+        - file:
+            path: ../src/gold/Gold_implementation.py
+
+    dq_pipeline:
+      name: "[${bundle.target}] Maven Data Quality"
+      catalog: ${var.catalog}
+      target: ${var.gold_schema}
+      serverless: true
+      channel: PREVIEW
+      continuous: false
+      configuration:
+        catalog: ${var.catalog}
+        gold_schema: ${var.gold_schema}
+      libraries:
+        - file:
+            path: ../src/quality/data_quality_validation.py
+
+    notify_pipeline:
+      name: "[${bundle.target}] Maven Pipeline Notification"
+      catalog: ${var.catalog}
+      target: ${var.gold_schema}
+      serverless: true
+      channel: PREVIEW
+      continuous: false
+      libraries:
+        - file:
+            path: ../src/utils/pipeline_notification.py
