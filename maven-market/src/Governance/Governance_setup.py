@@ -270,11 +270,3 @@ result = spark.sql("""
 
 print("✅ CLS verification — values visible to admin:")
 result.show(truncate=False)
-
-# COMMAND ----------
-
-
-
-# COMMAND ----------
-
-

@@ -1,5 +1,5 @@
 # ================================
-# KAFKA -> DATABRICKS BRONZE INGESTION (INVENTRY)
+# KAFKA -> DATABRICKS BRONZE INGESTION (INVENTORY)
 # ================================
 
 from pyspark.sql import SparkSession

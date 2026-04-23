@@ -18,6 +18,9 @@ resources:
       serverless: true
       channel: PREVIEW
       continuous: false
+      configuration:
+        catalog: ${var.catalog}
+        silver_schema: ${var.silver_schema}
       libraries:
         - file:
             path: ../src/gold/Gold_implementation.py
@@ -29,6 +32,9 @@ resources:
       serverless: true
       channel: PREVIEW
       continuous: false
+      configuration:
+        catalog: ${var.catalog}
+        gold_schema: ${var.gold_schema}
       libraries:
         - file:
             path: ../src/quality/data_quality_validation.py
