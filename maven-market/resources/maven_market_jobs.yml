@@ -22,18 +22,18 @@ resources:
         rules:
           - metric: RUN_DURATION_SECONDS
             op: GREATER_THAN
-            value: 3600
+            value: 7200
 
       queue:
         enabled: true
       max_concurrent_runs: 1
-      timeout_seconds: 3600
+      timeout_seconds: 7200
 
       job_clusters:
         - job_cluster_key: bronze_cluster
           new_cluster:
             spark_version: "15.4.x-scala2.12"
-            node_type_id: Standard_DS3_v2
+            node_type_id: Standard_D4ds_v5
             num_workers: 0
             data_security_mode: SINGLE_USER
             spark_conf:
@@ -41,6 +41,10 @@ resources:
               spark.master: "local[*]"
             custom_tags:
               ResourceClass: SingleNode
+            azure_attributes:
+              availability: ON_DEMAND_AZURE
+              first_on_demand: 1
+              spot_bid_max_price: -1
 
       tasks:
         # ── LAYER 1: BRONZE FAN-OUT (4 parallel) ──
@@ -50,9 +54,9 @@ resources:
           spark_python_task:
             python_file: ../src/bronze/ingesting_csv.py
             source: WORKSPACE
-          timeout_seconds: 1200
+          timeout_seconds: 2400
           retry_on_timeout: true
-          max_retries: 1
+          max_retries: 2
 
         - task_key: ingest_mongo
           description: "MongoDB: products + customers"
@@ -63,9 +67,9 @@ resources:
           spark_python_task:
             python_file: ../src/bronze/mongo_ingestion.py
             source: WORKSPACE
-          timeout_seconds: 1200
+          timeout_seconds: 2400
           retry_on_timeout: true
-          max_retries: 1
+          max_retries: 2
 
         - task_key: ingest_kafka_inventory
           description: "Kafka: inventory stream"
@@ -73,9 +77,9 @@ resources:
           spark_python_task:
             python_file: ../src/bronze/ingesting_inventry_kafka.py
             source: WORKSPACE
-          timeout_seconds: 1200
+          timeout_seconds: 2400
           retry_on_timeout: true
-          max_retries: 1
+          max_retries: 2
 
         - task_key: ingest_kafka_orders
           description: "Kafka: orders stream"
@@ -83,9 +87,9 @@ resources:
           spark_python_task:
             python_file: ../src/bronze/ingesting_orders_kafka.py
             source: WORKSPACE
-          timeout_seconds: 1200
+          timeout_seconds: 2400
           retry_on_timeout: true
-          max_retries: 1
+          max_retries: 2
 
         # ── LAYER 2: SILVER FAN-IN (waits for all bronze) ───
         - task_key: silver_transformations
